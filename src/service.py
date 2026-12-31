@@ -12,7 +12,7 @@ import yaml
 
 import autostart
 import main as daemon
-from scheduler import get_pending_letters, parse_send_date
+from scheduler import get_pending_letters, parse_send_date, write_atomic
 from sender import check_login, parse_letter, send_message
 
 ROOT = Path(__file__).parent.parent
@@ -110,16 +110,16 @@ class App:
             raise ValueError("The delivery date must be after today.")
         folder = self.letters_dir()
         folder.mkdir(parents=True, exist_ok=True)
-        number = 1
-        while True:
-            suffix = f"-{number}" if number > 1 else ""
-            path = folder / f"futureme-letter-{date.today()}{suffix}-SEND-{when}.md"
-            try:
-                with open(path, "x", encoding="utf-8") as handle:
-                    handle.write(f"Subject: {subject}\n\n{body}\n")
-                return path.name
-            except FileExistsError:
+        with self.lock:  # a restart waits for this, and two saves cannot pick one name
+            number = 1
+            while True:
+                suffix = f"-{number}" if number > 1 else ""
+                path = folder / f"futureme-letter-{date.today()}{suffix}-SEND-{when}.md"
+                if not path.exists():
+                    break
                 number += 1
+            write_atomic(path, f"Subject: {subject}\n\n{body}\n")
+        return path.name
 
     def cancel_letter(self, letter_id: str) -> None:
         with self.lock:

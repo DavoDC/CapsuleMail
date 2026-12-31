@@ -219,12 +219,18 @@ function pickDate(months) {
   markPreset(String(months));
 }
 
-document.querySelectorAll("[data-months]").forEach((b) => { b.onclick = () => pickDate(Number(b.dataset.months)); });
-$("date").oninput = () => markPreset("");
+const saveDate = () => localStorage.setItem("draft-date", $("date").value);
+document.querySelectorAll("[data-months]").forEach((b) => { b.onclick = () => { pickDate(Number(b.dataset.months)); saveDate(); }; });
+$("date").oninput = () => { markPreset(""); saveDate(); };
 const tomorrow = new Date();
 tomorrow.setDate(tomorrow.getDate() + 1);
 $("date").min = iso(tomorrow);
 pickDate(12);
+const kept = localStorage.getItem("draft-date");
+if (kept && kept >= $("date").min) {
+  $("date").value = kept;
+  markPreset([1, 6, 12, 60].map(String).find((m) => addMonths(Number(m)) === kept) || "");
+}
 
 for (const id of ["subject", "body"]) {
   $(id).value = localStorage.getItem(`draft-${id}`) || "";
@@ -237,6 +243,7 @@ $("write").onsubmit = (event) => {
   act($("send"), async () => {
     await post("/api/letters", { subject: $("subject").value, body: $("body").value, send_date: when });
     for (const id of ["subject", "body"]) { $(id).value = ""; localStorage.removeItem(`draft-${id}`); }
+    localStorage.removeItem("draft-date");
   }, `Sealed until ${nice(when)}`);
 };
 

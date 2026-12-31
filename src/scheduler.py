@@ -1,5 +1,6 @@
 """Filename parser, date logic, and letter state tracking."""
 
+import os
 import re
 from datetime import date
 from pathlib import Path
@@ -72,11 +73,20 @@ def get_upcoming_letters(letters_dir: str) -> list[tuple[date, str]]:
     return result
 
 
+def write_atomic(filepath: str | Path, text: str) -> None:
+    """Write a whole file or nothing: a kill mid-write leaves the old letter as it was."""
+    temp = Path(f"{filepath}.tmp")
+    with open(temp, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(temp, filepath)
+
+
 def mark_delivered(filepath: str, timestamp: str) -> None:
     """Prepend 'Status: Delivered <timestamp>' to the letter file. Idempotent."""
     with open(filepath, "r", encoding="utf-8") as f:
         content = f.read()
     if content.startswith(_DELIVERED_PREFIX):
         return
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write(f"{_DELIVERED_PREFIX} {timestamp}\n{content}")
+    write_atomic(filepath, f"{_DELIVERED_PREFIX} {timestamp}\n{content}")

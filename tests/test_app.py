@@ -12,6 +12,7 @@ from unittest.mock import patch
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
+import scheduler
 import service
 import web
 from sender import parse_letter
@@ -59,6 +60,23 @@ class TestLetters:
     def test_unknown_or_traversing_id_is_rejected(self, app, bad):
         with pytest.raises(ValueError):
             app.read_letter(bad)
+
+
+class TestNothingIsLost:
+    """A kill or restart in the middle of a write must not damage a letter."""
+
+    def test_interrupted_delivery_mark_keeps_the_letter(self, app):
+        app.create_letter("Keep", "precious words", TOMORROW)
+        path = app.letters_dir() / app.letters()[0]["id"]
+        before = path.read_text(encoding="utf-8")
+        with patch("scheduler.os.replace", side_effect=OSError("killed")), pytest.raises(OSError):
+            scheduler.mark_delivered(str(path), "now")
+        assert path.read_text(encoding="utf-8") == before
+
+    def test_interrupted_save_leaves_no_half_letter(self, app):
+        with patch("scheduler.os.replace", side_effect=OSError("killed")), pytest.raises(OSError):
+            app.create_letter("Half", "x", TOMORROW)
+        assert app.letters() == []
 
 
 class TestSettings:
