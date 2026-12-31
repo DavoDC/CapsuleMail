@@ -27,6 +27,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+# Taken before the app's own modules load, so a save during startup still restarts it.
+STARTED = {path: path.stat().st_mtime for path in Path(__file__).parent.glob("*.py")}
 import autostart
 import service
 
@@ -243,7 +245,7 @@ def watched_files() -> dict:
 
 def watch_and_restart(httpd, before_exit) -> None:
     """Restart on a code change once it compiles. Static files need no restart."""
-    seen = watched_files()
+    seen = STARTED
     while True:
         time.sleep(1.5)
         now = watched_files()

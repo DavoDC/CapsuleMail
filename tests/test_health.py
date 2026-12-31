@@ -6,7 +6,7 @@ import smtplib
 import sys
 from datetime import datetime
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -122,6 +122,16 @@ def test_new_recipient_needs_a_new_test_but_keeps_the_sign_in(app):
     _save(app, recipient="other@example.com")
     assert app.health()["tested"] is None
     assert app.health()["login"]["ok"]
+
+
+def test_a_save_during_startup_still_restarts(tmp_path, monkeypatch):
+    (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
+    monkeypatch.setattr(web, "SRC", tmp_path)
+    monkeypatch.setattr(web, "STARTED", {tmp_path / "a.py": 0.0})  # loaded before the last save
+    monkeypatch.setattr(web.time, "sleep", lambda seconds: None)
+    httpd = MagicMock(restart=False)
+    web.watch_and_restart(httpd, lambda: None)
+    assert httpd.restart
 
 
 def test_ensure_respects_a_deliberate_stop(tmp_path, monkeypatch):
