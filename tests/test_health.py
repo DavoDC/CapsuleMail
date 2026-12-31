@@ -46,7 +46,8 @@ class FakeSMTP:
 @pytest.fixture
 def app(tmp_path):
     app = service.App(config_path=tmp_path / "config.yaml", root=tmp_path)
-    app.save_settings({"provider": "gmail", "email": "a@example.com", "app_password": "pw"})
+    app.email_path.write_text('{"provider": "gmail", "email": "a@example.com", "app_password": "pw"}',
+                              encoding="utf-8")
     FakeSMTP.password_ok = True
     with patch("sender.smtplib.SMTP", FakeSMTP):
         yield app
@@ -63,12 +64,6 @@ def test_refused_password_is_recorded(app):
     app.check_login()
     login = app.health()["login"]
     assert login["ok"] is False and "password" in login["error"]
-
-
-def test_new_address_forgets_the_old_result(app):
-    app.check_login()
-    app.save_settings({"provider": "gmail", "email": "b@example.com"})
-    assert app.health()["login"] is None
 
 
 def test_recent_result_is_not_repeated(app):
@@ -103,13 +98,6 @@ def test_password_pasted_into_email_json_is_used(app):
     config = app.config()
     assert config["smtp"]["app_password"] == "abcd"
     assert config["recipients"]["primary"] == "c@example.com"
-
-
-def test_saving_setup_writes_email_json_only(app):
-    app.config_path.write_text("smtp:\n  app_password: old\npaths:\n  logs_dir: data/logs\n", encoding="utf-8")
-    app.save_settings({"provider": "gmail", "email": "a@example.com", "app_password": "pw"})
-    assert "pw" in (app.config_path.parent / "email.json").read_text(encoding="utf-8")
-    assert "app_password" not in app.config_path.read_text(encoding="utf-8")
 
 
 def test_ensure_respects_a_deliberate_stop(tmp_path, monkeypatch):

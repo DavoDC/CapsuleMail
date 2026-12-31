@@ -2,7 +2,7 @@
 
 ## Principles
 
-- Three tabs: Write (the job), Sent (waiting and delivered letters), Setup (health and email settings). A red dot on Setup means something there needs doing.
+- Three tabs: Write (the job), Sent (waiting and delivered letters), Setup (health checks and a test email; settings live in config/email.json). A red dot on Setup means something there needs doing.
 - Nothing spoils itself: Sent lists every letter by subject and date; reading one takes three confirmations, each breaking a wax seal, and it reseals when you leave the tab. This is friction against peeking, not security.
 - Delivery is proven without sending: the app connects and signs in daily, on save and on "Check again".
 - Nothing is deleted: "Cancel" moves the file to `cancelled/` inside the letters folder.

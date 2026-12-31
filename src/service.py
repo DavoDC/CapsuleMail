@@ -1,7 +1,6 @@
 """What the web app can do: list, write and cancel letters, settings, sending."""
 
 import json
-import re
 import smtplib
 import threading
 import time
@@ -16,7 +15,6 @@ from scheduler import get_pending_letters, parse_send_date
 from sender import check_login, parse_letter, send_message
 
 ROOT = Path(__file__).parent.parent
-PROVIDERS = ("gmail", "outlook")
 
 
 class App:
@@ -65,27 +63,6 @@ class App:
             "ready": bool(email and password) and not placeholder,
             "letters_dir": config["paths"]["letters_dir"],
         }
-
-    def save_settings(self, values: dict) -> None:
-        provider = values.get("provider", "gmail")
-        email = str(values.get("email", "")).strip()
-        recipient = str(values.get("recipient", "")).strip() or email
-        password = str(values.get("app_password", "")).strip()
-        if provider not in PROVIDERS:
-            raise ValueError("Choose Gmail or Outlook.")
-        for address in (email, recipient):
-            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address):
-                raise ValueError("That does not look like an email address.")
-        mail = {"provider": provider, "email": email, "recipient": recipient,
-                "app_password": password or self.config()["smtp"].get("app_password", "")}
-        self.email_path.parent.mkdir(parents=True, exist_ok=True)
-        self.email_path.write_text(json.dumps(mail, indent=2) + "\n", encoding="utf-8")
-        if self.config_path.exists():  # one place for the password
-            stored = yaml.safe_load(self.config_path.read_text(encoding="utf-8")) or {}
-            stored.pop("smtp", None)
-            stored.pop("recipients", None)
-            self.config_path.write_text(yaml.safe_dump(stored, sort_keys=False), encoding="utf-8")
-        self.health_path.unlink(missing_ok=True)
 
     # letters
 

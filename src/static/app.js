@@ -117,14 +117,6 @@ function render() {
     ? `${waiting.length} sealed letter${waiting.length === 1 ? "" : "s"} on the way. The next arrives ${nice(next)}.`
     : "Nothing sealed yet.";
   renderHealth();
-  const s = data.settings;
-  if (!$("settings-form").contains(document.activeElement)) {
-    $("provider").value = s.provider;
-    $("email").value = s.email;
-    $("recipient").value = s.recipient === s.email ? "" : s.recipient;
-  }
-  $("password").placeholder = s.has_password ? "saved (blank keeps it)" : "";
-  $("folder").textContent = `Letters are saved in ${s.letters_dir}`;
 }
 
 const day = (seconds) => nice(iso(new Date(seconds * 1000)));
@@ -133,7 +125,7 @@ function renderHealth() {
   const h = data.health;
   const login = h.login;
   const checks = [
-    [data.settings.has_password, "Password saved", "Enter your address and app password below"],
+    [data.settings.has_password, "Password saved", "Add your address and app password to config/email.json"],
     [login && login.ok, login && login.ok ? `Mail server accepted the password on ${day(login.at)}` : "Mail server accepts the password",
       (login && login.error) || "Not checked yet"],
     [h.tested, h.tested ? `Test email sent on ${day(h.tested)}` : "Test email sent", "Press Send test email and look in your inbox"],
@@ -248,23 +240,8 @@ $("write").onsubmit = (event) => {
   }, `Sealed until ${nice(when)}`);
 };
 
-async function saveSettings() {
-  await post("/api/settings", {
-    provider: $("provider").value, email: $("email").value,
-    app_password: $("password").value, recipient: $("recipient").value,
-  });
-  $("password").value = "";
-}
-
-$("settings-form").onsubmit = (event) => {
-  event.preventDefault();
-  act(event.submitter, saveSettings, "Saved");
-};
 $("check").onclick = () => act($("check"), () => post("/api/check", {}), "Checked. Nothing was sent.");
-$("test").onclick = () => {
-  if (!$("settings-form").reportValidity()) return;
-  act($("test"), async () => { await saveSettings(); await post("/api/test", {}); }, "Test email sent. Check your inbox.");
-};
+$("test").onclick = () => act($("test"), () => post("/api/test", {}), "Test email sent. Check your inbox.");
 
 window.onerror = (message, source, line) => {
   console.error("[app-error]", message);

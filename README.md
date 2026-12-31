@@ -23,7 +23,7 @@ pip install -r config/requirements.txt
 
 Double-click `scripts\run-app.bat` (or run `python src/web.py` on any system) and open <http://localhost:8480/>.
 
-1. On **Setup**, enter your address and an app password, then press **Send test email**. Or put them in `config/email.json` (git-ignored): `{"provider": "gmail", "email": "", "app_password": "", "recipient": ""}`.
+1. Create `config/email.json` (git-ignored): `{"provider": "gmail", "email": "", "app_password": "", "recipient": ""}`. `provider` is `gmail` or `outlook`; a blank `recipient` means the sending address. Then open **Setup** and press **Send test email**.
 2. On **Write**, write a letter, choose 1 month, 6 months, 1 year, 5 years or any date, press **Seal letter**.
 
 **Sent** lists waiting and delivered letters by subject and date. Reading one takes three confirmations, so you do not peek by accident. **Cancel** moves a letter to a `cancelled` folder; nothing is deleted.

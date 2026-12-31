@@ -24,8 +24,9 @@ def app(tmp_path):
     return service.App(config_path=tmp_path / "config.yaml", root=tmp_path)
 
 
-def _ready(app):
-    app.save_settings({"provider": "gmail", "email": "a@example.com", "app_password": "pw", "recipient": ""})
+def _ready(app, email="a@example.com"):
+    mail = {"provider": "gmail", "email": email, "app_password": "pw", "recipient": ""}
+    app.email_path.write_text(json.dumps(mail), encoding="utf-8")
 
 
 class TestLetters:
@@ -70,10 +71,8 @@ class TestSettings:
         assert settings["ready"] and settings["has_password"]
         assert "pw" not in json.dumps(settings)
 
-    def test_blank_password_keeps_the_stored_one(self, app):
-        _ready(app)
-        app.save_settings({"provider": "gmail", "email": "b@example.com", "app_password": "", "recipient": ""})
-        assert app.config()["smtp"]["app_password"] == "pw"
+    def test_blank_recipient_means_the_sending_address(self, app):
+        _ready(app, "b@example.com")
         assert app.config()["recipients"]["primary"] == "b@example.com"
 
 

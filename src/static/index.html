@@ -58,19 +58,6 @@
       <button type="button" id="check" data-testid="check">Check again (sends nothing)</button>
       <button type="button" id="test" data-testid="test">Send test email</button>
     </div>
-    <form id="settings-form" class="card" data-testid="settings">
-      <label for="provider">Service</label>
-      <select id="provider"><option value="gmail">Gmail</option><option value="outlook">Outlook</option></select>
-      <label for="email">Send from</label>
-      <input id="email" type="email" required autocomplete="email">
-      <label for="password">App password</label>
-      <input id="password" type="password" autocomplete="new-password">
-      <p class="hint">Gmail: create one under Google Account, Security, App passwords. Outlook.com may refuse app passwords.</p>
-      <label for="recipient">Deliver to (blank: same address)</label>
-      <input id="recipient" type="email">
-      <div class="row"><button class="primary">Save</button></div>
-      <p class="hint" id="folder"></p>
-    </form>
   </section>
 </main>
 <footer id="build"></footer>

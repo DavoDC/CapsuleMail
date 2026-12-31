@@ -24,15 +24,16 @@ python scripts/verify.py            # tests + headless Chrome over every page st
 - `src/scheduler.py` - file name dates and delivered header
 - `src/sender.py` - subject parsing and SMTP
 - `src/static/` - the page; design rules in `docs/DESIGN.md`
-- `config/config.yaml` - real settings (git-ignored), written by the settings panel
+- `config/email.json` - address, app password, recipient (git-ignored, edited by hand)
+- `config/config.yaml` - paths and schedule (git-ignored)
 - `data/` - letters (default), logs, screenshots (git-ignored)
 
 ## Page state
 
-`/state.json` (letters, settings without the password, last failure, token), `/api/build`, `?fixture=full|empty|setup`, `#settings`, `window.__debug.help()`.
+`/state.json` (letters, settings without the password, last failure, token), `/api/build`, `?fixture=full|empty|setup`, `#setup`, `window.__debug.help()`.
 
 ## Safety rules
 
-- Never commit `config/config.yaml` or anything in `data/`
+- Never commit `config/email.json`, `config/config.yaml` or anything in `data/`
 - The server binds loopback only; every write needs the per-launch token
 - A test email uses a real SMTP connection: check the inbox before calling sending done

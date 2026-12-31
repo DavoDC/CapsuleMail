@@ -169,9 +169,6 @@ def make_server(app: service.App, port: int) -> ThreadingHTTPServer:
                     app.create_letter(body.get("subject"), body.get("body"), body.get("send_date"))
                 elif path == "/api/cancel":
                     app.cancel_letter(body.get("id", ""))
-                elif path == "/api/settings":
-                    app.save_settings(body)
-                    threading.Thread(target=lambda: (app.check_login(), app.send_due()), daemon=True).start()
                 elif path == "/api/check":
                     app.check_login()
                 elif path == "/api/test":
