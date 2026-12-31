@@ -26,7 +26,7 @@ Double-click `scripts\run-app.bat` (or run `python src/web.py` on any system) an
 1. On **Setup**, enter your address and an app password, then press **Send test email**.
 2. On **Write**, write a letter, choose 1 month, 6 months, 1 year, 5 years or any date, press **Seal letter**.
 
-**Sent** holds waiting and delivered letters. It opens only after three confirmations, so you do not peek by accident. **Cancel** moves a letter to a `cancelled` folder; nothing is deleted.
+**Sent** lists waiting and delivered letters by subject and date. Reading one takes three confirmations, so you do not peek by accident. **Cancel** moves a letter to a `cancelled` folder; nothing is deleted.
 
 **Setup** shows whether delivery will work. **Check again** signs in to your mail server without sending anything, and the app does the same once a day.
 

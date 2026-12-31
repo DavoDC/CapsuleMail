@@ -16,7 +16,9 @@ nav { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 16p
 nav button { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--muted); }
 nav button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 nav button.warn::after { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); margin-left: 8px; }
-.lock { display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; padding: 40px 16px; }
+.lock[open] { display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; padding: 32px 16px; }
+dialog.lock { color: var(--text); width: min(480px, calc(100% - 32px)); }
+.lock::backdrop { background: rgb(0 0 0 / .65); }
 .lock .row { justify-content: center; }
 #question { font: 1.15rem/1.5 Georgia, serif; margin: 0; }
 .seals { display: flex; gap: 16px; }
@@ -51,7 +53,7 @@ li { background: var(--card); border: 1px solid var(--line); border-radius: 12px
 li pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 1rem/1.6 Georgia, serif; border-top: 1px solid var(--line); margin: 12px 0 0; padding-top: 12px; }
 li.empty { color: var(--muted); border-style: dashed; background: none; }
 .hint { font-size: .875rem; margin: 0; overflow-wrap: anywhere; }
-#summary { margin-top: 12px; }
+#summary { margin-bottom: 16px; }
 .banner { border: 1px solid var(--bad); color: var(--bad); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; overflow-wrap: anywhere; }
 #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--text); color: var(--bg); border-radius: 10px; padding: 10px 16px; width: max-content; max-width: calc(100% - 32px); }
 footer { position: fixed; left: 12px; bottom: 8px; font-size: .875rem; }

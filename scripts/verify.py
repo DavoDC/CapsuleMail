@@ -19,7 +19,7 @@ import service
 import web
 
 OUT = ROOT / "data" / "captures"
-STATES = {"write": ("full", "write"), "locked": ("full", "sent"), "unsealed": ("full", "unsealed"),
+STATES = {"write": ("full", "write"), "sent": ("full", "sent"), "sealing": ("full", "sealing"),
           "setup": ("setup", "setup"), "healthy": ("full", "setup"), "empty": ("empty", "write")}
 SIZES = {"desktop": "1200,1500", "phone": "500,1600"}
 

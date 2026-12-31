@@ -3,7 +3,7 @@
 ## Principles
 
 - Three tabs: Write (the job), Sent (waiting and delivered letters), Setup (health and email settings). A red dot on Setup means something there needs doing.
-- Nothing spoils itself: Write shows only how many letters are waiting and the next date. Sent opens after three confirmations, each breaking one wax seal, and reseals when you leave. This is friction against peeking, not security.
+- Nothing spoils itself: Sent lists every letter by subject and date; reading one takes three confirmations, each breaking a wax seal, and it reseals when you leave the tab. This is friction against peeking, not security.
 - Delivery is proven without sending: the app connects and signs in daily, on save and on "Check again".
 - Nothing is deleted: "Cancel" moves the file to `cancelled/` inside the letters folder.
 - The page says when delivery will not work (not set up, last send failed, app not answering).
@@ -18,4 +18,4 @@ An envelope on the accent tile, on a 16px grid: `src/static/favicon.svg`, drawn 
 
 ## Checking it
 
-`python scripts/verify.py` runs the tests, then headless Chrome over every tab (including locked and unsealed Sent) with demo data at desktop and narrow widths, failing on sideways scroll or a page error. Screenshots go to `data/captures/`. In the browser console, `window.__debug.help()` lists the handles.
+`python scripts/verify.py` runs the tests, then headless Chrome over every tab (including the seal question) with demo data at desktop and narrow widths, failing on sideways scroll or a page error. Screenshots go to `data/captures/`. In the browser console, `window.__debug.help()` lists the handles.

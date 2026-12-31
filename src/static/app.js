@@ -78,9 +78,7 @@ function row(letter) {
   words.append(el("div", "subject", letter.subject), el("div", "meta", countdown(letter)));
   const actions = el("div", "actions");
   const read = el("button", "", "Read");
-  read.onclick = async () => {
-    const open = item.querySelector("pre");
-    if (open) { open.remove(); read.textContent = "Read"; return; }
+  const open = async () => {
     try {
       const response = await fetch(`/api/letter?id=${encodeURIComponent(letter.id)}`);
       const result = await response.json();
@@ -88,6 +86,11 @@ function row(letter) {
       item.append(el("pre", "", result.body));
       read.textContent = "Hide";
     } catch (error) { toast(error.message); }
+  };
+  read.onclick = () => {
+    const shownBody = item.querySelector("pre");
+    if (shownBody) { shownBody.remove(); read.textContent = "Read"; return; }
+    askSeals(open);
   };
   actions.append(read);
   if (!letter.sent) {
@@ -158,36 +161,45 @@ function status() {
 const shown = (d) => JSON.stringify([d.letters, d.settings, d.health, d.failure]);
 
 const QUESTIONS = [
-  ["These are sealed for later. Open them now?", "Break the first seal"],
-  ["You wrote them to be surprised. Still want to look?", "Break the second seal"],
-  ["Last one. Reading now spoils them for good.", "Break the last seal"],
+  ["This letter is sealed for later. Open it now?", "Break the first seal"],
+  ["You wrote it to be surprised. Still want to look?", "Break the second seal"],
+  ["Last one. Reading now spoils it for good.", "Break the last seal"],
 ];
 const TABS = ["write", "sent", "setup"];
 let broken = 0;
+let unseal = null;
 
 function seals() {
-  const open = broken >= QUESTIONS.length;
-  $("lock").hidden = open;
-  $("letters").hidden = !open;
   document.querySelectorAll(".seals span").forEach((seal, i) => seal.classList.toggle("broken", i < broken));
-  if (open) return;
   [$("question").textContent, $("break").textContent] = QUESTIONS[broken];
+}
+
+function askSeals(then) {
+  broken = 0;
+  unseal = then;
+  seals();
+  $("lock").showModal();
 }
 
 function show(name) {
   const tab = TABS.includes(name) ? name : "write";
-  if (tab !== "sent") broken = 0;
   for (const id of TABS) {
     $(`tab-${id}`).hidden = id !== tab;
     $(`nav-${id}`).setAttribute("aria-selected", String(id === tab));
   }
-  seals();
+  // Leaving Sent reseals whatever was read.
+  if (tab !== "sent" && data) render();
   history.replaceState(null, "", `${location.pathname}${location.search}#${tab}`);
 }
 
 for (const id of TABS) $(`nav-${id}`).onclick = () => show(id);
-$("break").onclick = () => { broken += 1; seals(); };
-$("keep").onclick = () => show("write");
+$("break").onclick = () => {
+  broken += 1;
+  if (broken < QUESTIONS.length) { seals(); return; }
+  $("lock").close();
+  unseal();
+};
+$("keep").onclick = () => $("lock").close();
 addEventListener("hashchange", () => show(location.hash.slice(1)));
 
 async function refresh() {
@@ -266,8 +278,8 @@ window.__debug = {
   help: () => "state(), tab('write'|'sent'|'setup'); URL: ?fixture=full|empty|setup, #write|#sent|#setup",
 };
 
-// Demo data only: #unsealed shows Sent with the seals already broken, for screenshots.
-if (fixture && location.hash === "#unsealed") { show("sent"); broken = QUESTIONS.length; seals(); }
+// Demo data only: #sealing shows Sent with the seal question open, for screenshots.
+if (fixture && location.hash === "#sealing") { show("sent"); askSeals(() => {}); }
 else show(location.hash.slice(1));
 fetch("/api/build").then((r) => r.json()).then((b) => { $("build").textContent = b.line; });
 refresh().then(() => {

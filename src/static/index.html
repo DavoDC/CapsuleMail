@@ -32,26 +32,24 @@
       </div>
       <button class="primary" id="send" data-testid="schedule">Seal letter</button>
     </form>
-    <p class="hint" id="summary" data-testid="summary"></p>
   </section>
 
   <section id="tab-sent" role="tabpanel" aria-labelledby="nav-sent" hidden>
-    <div id="lock" class="card lock" data-testid="lock">
+    <p class="hint" id="summary" data-testid="summary"></p>
+    <h2>Waiting</h2>
+    <ul id="waiting" data-testid="waiting"></ul>
+    <div id="delivered">
+      <h2>Delivered</h2>
+      <ul id="sent" data-testid="sent"></ul>
+    </div>
+    <dialog id="lock" class="card lock" data-testid="lock" aria-labelledby="question">
       <div class="seals" aria-hidden="true"><span></span><span></span><span></span></div>
       <p id="question" role="status"></p>
       <div class="row">
-        <button type="button" class="primary" id="keep">Keep them sealed</button>
+        <button type="button" class="primary" id="keep">Keep it sealed</button>
         <button type="button" id="break" data-testid="break-seal"></button>
       </div>
-    </div>
-    <div id="letters" hidden data-testid="letters">
-      <h2>Waiting</h2>
-      <ul id="waiting" data-testid="waiting"></ul>
-      <div id="delivered">
-        <h2>Delivered</h2>
-        <ul id="sent" data-testid="sent"></ul>
-      </div>
-    </div>
+    </dialog>
   </section>
 
   <section id="tab-setup" role="tabpanel" aria-labelledby="nav-setup" hidden>
