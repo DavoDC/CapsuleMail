@@ -74,7 +74,7 @@ class TestNothingIsLost:
         assert path.read_text(encoding="utf-8") == before
 
     def test_interrupted_save_leaves_no_half_letter(self, app):
-        with patch("scheduler.os.replace", side_effect=OSError("killed")), pytest.raises(OSError):
+        with patch("scheduler.os.link", side_effect=OSError("killed")), pytest.raises(OSError):
             app.create_letter("Half", "x", TOMORROW)
         assert app.letters() == []
 

@@ -38,6 +38,19 @@ python src/web.py --autostart on
 
 **Quit** in the tray menu, or `python src/web.py --stop`, keeps it stopped until you start it again. It is local only: the server listens on this computer and nowhere else.
 
+## Command line
+
+The same letters, without opening the page. A letter queued here shows under **Sent** within seconds, even in a page that is already open, and the running app delivers it.
+
+```bash
+python src/cli.py add --subject "Hello" --date 2031-05-10 --body-file letter.txt   # or pipe the body in
+python src/cli.py list
+python src/cli.py cancel <id from list>
+python src/cli.py send-now --subject "Hello" --body-file letter.txt --yes          # emails it immediately
+```
+
+Add `--json` for machine-readable output.
+
 ## Email accounts
 
 Gmail works with an [app password](https://myaccount.google.com/apppasswords). Outlook.com has been turning password sign-in off for mail programs, so it may refuse one.

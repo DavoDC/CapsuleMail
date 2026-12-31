@@ -11,6 +11,17 @@ python src/web.py --check | --stop
 python src/main.py                  # no web page: the sender alone
 ```
 
+## Writing a letter with the user
+
+No need to open the page:
+
+1. Draft the letter together. Ask for the subject and the delivery date.
+2. Show the full draft, subject and date. Queue only after the user says yes.
+3. Save the body to a temporary file outside the repo, run `python src/cli.py add --subject "..." --date YYYY-MM-DD --body-file <file> --json`, then delete the file.
+4. Confirm with `python src/cli.py list` and `python src/web.py --check` (letters are only delivered while the app runs; `--launch` starts it).
+
+`cancel <id>` moves a letter to `cancelled/`. `send-now --yes` emails immediately: only when the user asks for that send and says yes to it, every time. Never change the recipient. Existing letters are sealed surprises: do not open the files.
+
 ## Verify
 
 ```
@@ -21,12 +32,15 @@ python scripts/verify.py            # tests + headless Chrome over every page st
 
 - `src/web.py` - server, request guard, lifecycle, hot reload (code restarts it, static files are read per request)
 - `src/service.py` - letters, settings, sending
+- `src/cli.py` - add, list, cancel, send-now from the command line
 - `src/scheduler.py` - file name dates and delivered header
 - `src/sender.py` - subject parsing and SMTP
 - `src/static/` - the page; design rules in `docs/DESIGN.md`
 - `config/email.json` - address, app password, recipient (git-ignored, edited by hand)
 - `config/config.yaml` - paths and schedule (git-ignored)
 - `data/` - letters (default), logs, screenshots (git-ignored)
+
+The web page and the command line are thin front ends: saving, validation and sending exist once, in `service.App`.
 
 ## Page state
 

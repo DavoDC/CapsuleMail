@@ -75,12 +75,31 @@ def get_upcoming_letters(letters_dir: str) -> list[tuple[date, str]]:
 
 def write_atomic(filepath: str | Path, text: str) -> None:
     """Write a whole file or nothing: a kill mid-write leaves the old letter as it was."""
-    temp = Path(f"{filepath}.tmp")
+    os.replace(_write_temp(filepath, text), filepath)
+
+
+def write_new(filepath: str | Path, text: str) -> None:
+    """Write a whole new file, or raise FileExistsError: safe across processes."""
+    temp = _write_temp(filepath, text)
+    try:
+        os.link(temp, filepath)  # unlike a rename, never replaces an existing file
+    finally:
+        temp.unlink()
+
+
+def _write_temp(filepath: str | Path, text: str) -> Path:
+    """Flush text to disk beside filepath, under a name no other process uses."""
+    temp = Path(f"{filepath}.{os.getpid()}.tmp")
     with open(temp, "w", encoding="utf-8") as f:
         f.write(text)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(temp, filepath)
+    return temp
+
+
+def delivered(text: str, timestamp: str) -> str:
+    """The letter text with its delivered header."""
+    return f"{_DELIVERED_PREFIX} {timestamp}\n{text}"
 
 
 def mark_delivered(filepath: str, timestamp: str) -> None:
@@ -89,4 +108,4 @@ def mark_delivered(filepath: str, timestamp: str) -> None:
         content = f.read()
     if content.startswith(_DELIVERED_PREFIX):
         return
-    write_atomic(filepath, f"{_DELIVERED_PREFIX} {timestamp}\n{content}")
+    write_atomic(filepath, delivered(content, timestamp))

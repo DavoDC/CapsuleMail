@@ -12,7 +12,7 @@ import yaml
 
 import autostart
 import main as daemon
-from scheduler import get_pending_letters, parse_send_date, write_atomic
+from scheduler import get_pending_letters, parse_send_date, delivered, write_new
 from sender import check_login, parse_letter, send_message
 
 ROOT = Path(__file__).parent.parent
@@ -95,31 +95,44 @@ class App:
         subject, body = parse_letter(path.read_text(encoding="utf-8"), path.name)
         return {"subject": subject, "body": body}
 
-    def create_letter(self, subject: str, body: str, send_date: str) -> str:
+    @staticmethod
+    def _clean(subject: str, body: str) -> tuple[str, str]:
         subject = " ".join(str(subject).split())
         body = str(body).strip()
         if not subject:
             raise ValueError("Give your letter a subject.")
         if not body:
             raise ValueError("The letter is empty.")
+        return subject, body
+
+    @staticmethod
+    def _letter(subject: str, body: str) -> str:
+        return f"Subject: {subject}\n\n{body}\n"
+
+    def create_letter(self, subject: str, body: str, send_date: str) -> str:
+        subject, body = self._clean(subject, body)
         try:
             when = date.fromisoformat(str(send_date))
         except ValueError:
             raise ValueError("Pick a delivery date.") from None
         if when <= date.today():
             raise ValueError("The delivery date must be after today.")
+        return self._save(when, self._letter(subject, body))
+
+    def _save(self, when: date, text: str) -> str:
+        """Write a new letter file under a free name and return the name."""
         folder = self.letters_dir()
         folder.mkdir(parents=True, exist_ok=True)
-        with self.lock:  # a restart waits for this, and two saves cannot pick one name
+        with self.lock:  # a restart waits for this
             number = 1
             while True:
                 suffix = f"-{number}" if number > 1 else ""
                 path = folder / f"futureme-letter-{date.today()}{suffix}-SEND-{when}.md"
-                if not path.exists():
-                    break
-                number += 1
-            write_atomic(path, f"Subject: {subject}\n\n{body}\n")
-        return path.name
+                try:
+                    write_new(path, text)
+                    return path.name
+                except FileExistsError:
+                    number += 1
 
     def cancel_letter(self, letter_id: str) -> None:
         with self.lock:
@@ -142,14 +155,29 @@ class App:
             if (self._stored().get("login") or {}).get("ok"):
                 daemon.poll(config)
 
-    def send_test(self) -> None:
+    def send_now(self, subject: str, body: str) -> str:
+        """Email a letter straight away and keep it as delivered. Nothing is saved if sending fails."""
+        subject, body = self._clean(subject, body)
+        config = self._send(subject, body)
+        stamp = f"{datetime.now():%Y-%m-%d %H:%M:%S}"
+        # Written already marked delivered, so the running app can never send it a second time.
+        name = self._save(date.today(), delivered(self._letter(subject, body), stamp))
+        daemon.log_delivery(config["paths"]["logs_dir"], name, "delivered", stamp)
+        return name
+
+    def _send(self, subject: str, body: str) -> dict:
+        """Send one message now and return the config it went with."""
         if not self.settings()["ready"]:
             raise ValueError("Fill in your email settings first.")
         config = self.config()
         try:
-            send_message("CapsuleMail test", "It works. Your future letters will arrive like this.", config)
+            send_message(subject, body, config)
         except Exception as error:
             raise ValueError(f"Sending failed: {error}") from None
+        return config
+
+    def send_test(self) -> None:
+        self._send("CapsuleMail test", "It works. Your future letters will arrive like this.")
         now = time.time()
         self._remember(tested=now, login={"ok": True, "at": now, "error": ""})
 
