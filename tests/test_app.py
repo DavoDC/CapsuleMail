@@ -83,7 +83,7 @@ class TestSending:
         path = app.letters_dir() / "futureme-letter-2020-01-01-SEND-2021-01-01.md"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("Subject: Old\n\nhi", encoding="utf-8")
-        with patch("main.send_letter") as send:
+        with patch("main.send_letter") as send, patch("service.check_login"):
             app.send_due()
             app.send_due()
         assert send.call_count == 1

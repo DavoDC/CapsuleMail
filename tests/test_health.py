@@ -77,6 +77,20 @@ def test_recent_result_is_not_repeated(app):
     assert FakeSMTP.calls == []
 
 
+def test_refused_password_stops_automatic_sign_ins(app):
+    app.create_letter("s", "b", "2999-01-01")
+    due = app.letters_dir() / "futureme-letter-2000-01-01-SEND-2000-01-02.md"
+    due.write_text("Subject: s\n\nb\n", encoding="utf-8")
+    FakeSMTP.password_ok = False
+    app.send_due()
+    FakeSMTP.calls = []
+    app.send_due()
+    app.check_login(max_age=60)
+    assert FakeSMTP.calls == []
+    app.check_login()  # "Check again" is a person asking, so it does try
+    assert FakeSMTP.calls
+
+
 def test_ensure_respects_a_deliberate_stop(tmp_path, monkeypatch):
     monkeypatch.setattr(web, "STOPPED", tmp_path / "stopped")
     started = []

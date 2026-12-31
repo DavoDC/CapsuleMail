@@ -12,7 +12,7 @@ import yaml
 
 import autostart
 import main as daemon
-from scheduler import parse_send_date
+from scheduler import get_pending_letters, parse_send_date
 from sender import check_login, parse_letter, send_message
 
 ROOT = Path(__file__).parent.parent
@@ -149,7 +149,11 @@ class App:
             return
         with self.lock:
             config = self.config()
-            if Path(config["paths"]["letters_dir"]).is_dir():
+            folder = config["paths"]["letters_dir"]
+            if not Path(folder).is_dir() or not get_pending_letters(folder):
+                return
+            self.check_login(max_age=60)
+            if (self._stored().get("login") or {}).get("ok"):
                 daemon.poll(config)
 
     def send_test(self) -> None:
@@ -180,16 +184,17 @@ class App:
         if not self.settings()["ready"]:
             return
         last = self._stored().get("login")
-        if last and last["ok"] and time.time() - last["at"] < max_age:
+        # A refused password is never retried on its own: repeated bad sign-ins can get an account locked.
+        if max_age and last and (last.get("refused") or (last["ok"] and time.time() - last["at"] < max_age)):
             return
-        error = ""
+        error, refused = "", False
         try:
             check_login(self.config())
         except smtplib.SMTPAuthenticationError:
-            error = "The server refused the app password."
+            error, refused = "The server refused the app password.", True
         except (OSError, smtplib.SMTPException) as problem:
             error = f"Could not reach the mail server: {problem}"
-        self._remember(login={"ok": not error, "at": time.time(), "error": error})
+        self._remember(login={"ok": not error, "at": time.time(), "error": error, "refused": refused})
 
     def health(self) -> dict:
         stored = self._stored()
