@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import smtplib
 import threading
 import time
@@ -16,6 +17,38 @@ from scheduler import get_pending_letters, parse_send_date, delivered, write_new
 from sender import check_login, parse_letter, send_message
 
 ROOT = Path(__file__).parent.parent
+DEFAULT_QUESTIONS = Path(__file__).parent / "questions.md"
+
+
+def parse_questions(text: str) -> dict:
+    """A "# title", intro lines, then one "## Heading" per question with its prompt under it."""
+    title, intro, questions, current = None, [], [], None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("## "):
+            current = {"heading": line[3:].strip(), "prompt": []}
+            questions.append(current)
+        elif not line:
+            continue
+        elif line.startswith("# ") and current is None and title is None:
+            title = line[2:].strip()
+        elif current is None:
+            intro.append(line)
+        else:
+            current["prompt"].append(line)
+    return {"title": title or "Questions for a letter", "intro": "\n".join(intro),
+            "questions": [{"heading": q["heading"], "prompt": " ".join(q["prompt"])} for q in questions]}
+
+
+def _write_json(path: Path, data: dict) -> None:
+    """Replace the file in one step, so a crash leaves the old file or the new one, never half of each."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + ".tmp")
+    try:
+        temp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 class App:
@@ -23,8 +56,11 @@ class App:
         self.root = Path(root)
         self.config_path = Path(config_path or self.root / "config" / "config.yaml")
         self.lock = threading.Lock()
+        self.draft_lock = threading.Lock()
         self.health_path = self.root / "data" / "health.json"
         self.email_path = self.config_path.parent / "email.json"
+        self.draft_path = self.root / "data" / "draft.json"
+        self.cleared_path = self.root / "data" / "draft.cleared.json"
 
     # settings
 
@@ -109,7 +145,7 @@ class App:
     def _letter(subject: str, body: str) -> str:
         return f"Subject: {subject}\n\n{body}\n"
 
-    def create_letter(self, subject: str, body: str, send_date: str) -> str:
+    def create_letter(self, subject: str, body: str, send_date: str, clear_draft: bool = False) -> str:
         subject, body = self._clean(subject, body)
         try:
             when = date.fromisoformat(str(send_date))
@@ -117,7 +153,10 @@ class App:
             raise ValueError("Pick a delivery date.") from None
         if when <= date.today():
             raise ValueError("The delivery date must be after today.")
-        return self._save(when, self._letter(subject, body))
+        name = self._save(when, self._letter(subject, body))
+        if clear_draft:  # only when the caller asks: the draft is kept otherwise
+            self.clear_draft()
+        return name
 
     def _save(self, when: date, text: str) -> str:
         """Write a new letter file under a free name and return the name."""
@@ -140,6 +179,56 @@ class App:
             target = path.parent / "cancelled"
             target.mkdir(exist_ok=True)
             path.replace(target / f"{datetime.now():%Y%m%d-%H%M%S}-{path.name}")
+
+    # draft: answers to the questions, kept until a letter is queued from them
+
+    def questions(self) -> dict:
+        """The personal prompts in data/questions.md when that file exists, else the generic ones."""
+        personal = self.root / "data" / "questions.md"
+        source = personal if personal.is_file() else DEFAULT_QUESTIONS
+        return parse_questions(source.read_text(encoding="utf-8-sig"))
+
+    def _answers(self) -> dict:
+        try:
+            stored = json.loads(self.draft_path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            return {}
+        answers = stored.get("answers") if isinstance(stored, dict) else None
+        return answers if isinstance(answers, dict) else {}
+
+    def draft_form(self) -> dict:
+        """Title, intro and each question with its answer. Answers whose heading is gone are kept under extra."""
+        questions = self.questions()
+        answers = self._answers()
+        headings = {q["heading"] for q in questions["questions"]}
+        return {
+            "title": questions["title"],
+            "intro": questions["intro"],
+            "questions": [{**q, "answer": answers.get(q["heading"], "")} for q in questions["questions"]],
+            "extra": [{"heading": h, "answer": a} for h, a in answers.items() if h not in headings and a],
+        }
+
+    def draft_answers(self) -> list[tuple[str, str]]:
+        """Non-empty answers in question order, then the kept ones."""
+        form = self.draft_form()
+        pairs = [(q["heading"], q["answer"]) for q in form["questions"]]
+        pairs += [(x["heading"], x["answer"]) for x in form["extra"]]
+        return [(heading, answer) for heading, answer in pairs if answer.strip()]
+
+    def save_draft(self, answers) -> None:
+        """Merge the given answers (keyed by question heading) into the draft and write it at once."""
+        if not isinstance(answers, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in answers.items()):
+            raise ValueError("Draft answers must be text, keyed by question heading.")
+        with self.draft_lock:
+            _write_json(self.draft_path, {"answers": {**self._answers(), **answers}})
+
+    def clear_draft(self) -> bool:
+        """Move the draft aside as its one backup (data/draft.cleared.json). True when there was one."""
+        with self.draft_lock:
+            if not self.draft_path.exists():
+                return False
+            os.replace(self.draft_path, self.cleared_path)
+            return True
 
     # sending
 

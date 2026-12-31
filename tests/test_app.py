@@ -112,6 +112,125 @@ class TestSending:
         send.assert_not_called()
 
 
+QUESTIONS_TEXT = """# Test prompts
+
+Two invented lines of intro.
+Second intro line.
+
+## First topic
+What happened first?
+
+## Second topic
+What came next,
+over two lines?
+"""
+
+
+class TestDraft:
+    def test_default_questions_file_ships_with_the_app(self, app):
+        headings = [q["heading"] for q in app.draft_form()["questions"]]
+        assert headings == ["Entertainment", "Gaming", "Music", "Projects", "Work", "People",
+                            "Lifestyle and hobbies", "How you are", "Gratitude", "Looking ahead", "Anything else"]
+        assert app.draft_form()["title"]
+
+    def test_personal_questions_file_is_used_instead(self, app):
+        (app.root / "data").mkdir()
+        (app.root / "data" / "questions.md").write_text(QUESTIONS_TEXT, encoding="utf-8")
+        form = app.draft_form()
+        assert form["title"] == "Test prompts"
+        assert form["intro"] == "Two invented lines of intro.\nSecond intro line."
+        assert [(q["heading"], q["prompt"]) for q in form["questions"]] == [
+            ("First topic", "What happened first?"),
+            ("Second topic", "What came next, over two lines?"),
+        ]
+        assert all(q["answer"] == "" for q in form["questions"])
+
+    def test_answers_are_keyed_by_heading_and_come_back(self, app):
+        (app.root / "data").mkdir()
+        (app.root / "data" / "questions.md").write_text(QUESTIONS_TEXT, encoding="utf-8")
+        app.save_draft({"First topic": "Invented answer"})
+        form = app.draft_form()
+        assert form["questions"][0]["answer"] == "Invented answer"
+        assert form["questions"][1]["answer"] == ""
+
+    def test_save_writes_the_documented_file_shape(self, app):
+        app.save_draft({"Gaming": "A game"})
+        stored = json.loads((app.root / "data" / "draft.json").read_text(encoding="utf-8"))
+        assert stored == {"answers": {"Gaming": "A game"}}
+
+    def test_save_merges_and_keeps_answers_whose_heading_is_gone(self, app):
+        app.save_draft({"Retired heading": "Still here", "Gaming": "old"})
+        app.save_draft({"Gaming": "new"})
+        form = app.draft_form()
+        assert {"heading": "Retired heading", "answer": "Still here"} in form["extra"]
+        gaming = next(q for q in form["questions"] if q["heading"] == "Gaming")
+        assert gaming["answer"] == "new"
+
+    def test_failed_save_keeps_the_old_draft(self, app):
+        app.save_draft({"Gaming": "kept"})
+        with patch("service.os.replace", side_effect=OSError("killed")), pytest.raises(OSError):
+            app.save_draft({"Gaming": "lost?"})
+        assert app.draft_form()["questions"][1]["answer"] == "kept"
+
+    @pytest.mark.parametrize("bad", ["text", ["list"], {"Gaming": 5}, {5: "x"}])
+    def test_bad_answers_are_refused(self, app, bad):
+        with pytest.raises(ValueError):
+            app.save_draft(bad)
+        assert not (app.root / "data" / "draft.json").exists()
+
+    def test_clear_moves_the_draft_to_one_backup(self, app):
+        app.save_draft({"Gaming": "first"})
+        assert app.clear_draft() is True
+        assert not (app.root / "data" / "draft.json").exists()
+        assert json.loads((app.root / "data" / "draft.cleared.json").read_text(encoding="utf-8"))["answers"] == {"Gaming": "first"}
+        app.save_draft({"Gaming": "second"})
+        app.clear_draft()
+        assert json.loads((app.root / "data" / "draft.cleared.json").read_text(encoding="utf-8"))["answers"] == {"Gaming": "second"}
+
+    def test_clear_with_no_draft_does_nothing(self, app):
+        assert app.clear_draft() is False
+
+    def test_queueing_keeps_the_draft_unless_asked(self, app):
+        app.save_draft({"Gaming": "keep me"})
+        app.create_letter("Queued", "x", TOMORROW)
+        assert app.draft_form()["questions"][1]["answer"] == "keep me"
+
+    def test_queueing_with_clear_draft_clears_it_after_saving(self, app):
+        app.save_draft({"Gaming": "clear me"})
+        app.create_letter("Queued", "x", TOMORROW, clear_draft=True)
+        assert len(app.letters()) == 1
+        assert not (app.root / "data" / "draft.json").exists()
+        assert (app.root / "data" / "draft.cleared.json").exists()
+
+    def test_answers_to_print_skip_empty_ones_in_question_order(self, app):
+        app.save_draft({"Music": "Invented song", "Gaming": "", "Retired": "old note"})
+        assert app.draft_answers() == [("Music", "Invented song"), ("Retired", "old note")]
+
+
+class TestDraftServer:
+    def test_get_returns_the_form(self, server):
+        status, body = _call(server + "/api/draft")
+        form = json.loads(body)
+        assert status == 200 and form["questions"][0]["heading"] == "Entertainment"
+
+    def test_post_needs_the_token(self, server, app):
+        status, _ = _call(server + "/api/draft", {"answers": {"Gaming": "x"}}, {"Content-Type": "application/json"})
+        assert status == 403 and not (app.root / "data" / "draft.json").exists()
+
+    def test_post_saves_answers(self, server, app):
+        token = json.loads(_call(server + "/state.json")[1])["token"]
+        status, _ = _call(server + "/api/draft", {"answers": {"Gaming": "typed"}},
+                          {"Content-Type": "application/json", "X-Token": token})
+        assert status == 200
+        assert json.loads(_call(server + "/api/draft")[1])["questions"][1]["answer"] == "typed"
+
+    def test_post_with_bad_answers_is_a_400(self, server):
+        token = json.loads(_call(server + "/state.json")[1])["token"]
+        status, body = _call(server + "/api/draft", {"answers": "nope"},
+                             {"Content-Type": "application/json", "X-Token": token})
+        assert status == 400 and json.loads(body)["error"]
+
+
 class TestParseLetter:
     def test_subject_line_wins_and_leaves_the_body(self):
         assert parse_letter("Subject: Hi\n\nBody", "a-SEND-2030-01-01.md") == ("Hi", "Body")

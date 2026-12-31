@@ -51,6 +51,16 @@ python src/cli.py send-now --subject "Hello" --body-file letter.txt --yes       
 
 Add `--json` for machine-readable output.
 
+## Questions and drafts
+
+`src/questions.md` holds generic prompts, one `## Heading` each with a line under it. To use your own prompts, copy it to `data/questions.md` (git-ignored); that file is used instead. Answers are saved in `data/draft.json`, keyed by heading, so editing the prompts never moves an answer to a different question. Answers whose heading was removed are kept.
+
+```bash
+python src/cli.py draft                 # print the saved answers as "## Heading" + text
+python src/cli.py draft --clear         # move the draft aside to data/draft.cleared.json
+python src/cli.py add ... --clear-draft # also clear the draft once the letter is queued
+```
+
 ## Email accounts
 
 Gmail works with an [app password](https://myaccount.google.com/apppasswords). Outlook.com has been turning password sign-in off for mail programs, so it may refuse one.

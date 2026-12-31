@@ -4,8 +4,10 @@ python src/cli.py add --subject S --date YYYY-MM-DD [--body-file F]   body from 
 python src/cli.py list
 python src/cli.py cancel ID
 python src/cli.py send-now --subject S --yes [--body-file F]          emails it straight away
+python src/cli.py draft [--clear]                                     answers saved in the draft
 
 Add --json to any command. Queued letters are delivered by the running app, never by this command.
+add --clear-draft also clears the draft once the letter is queued (only when the user says yes).
 """
 
 import argparse
@@ -33,8 +35,15 @@ def _run(args, app: service.App) -> tuple[dict, str]:
         app.cancel_letter(args.id)
         return {"cancelled": args.id}, f"Cancelled {args.id}"
     if args.command == "add":
-        name = app.create_letter(args.subject, _body(args.body_file), args.date)
+        name = app.create_letter(args.subject, _body(args.body_file), args.date, clear_draft=args.clear_draft)
         return {"id": name, "send_date": args.date}, f"Queued for {args.date}: {name}"
+    if args.command == "draft":
+        if args.clear:
+            cleared = app.clear_draft()
+            return {"cleared": cleared}, "Draft cleared." if cleared else "No draft to clear."
+        pairs = app.draft_answers()
+        text = "\n\n".join(f"## {heading}\n{answer.strip()}" for heading, answer in pairs)
+        return {"answers": dict(pairs)}, text or "No draft answers."
     if not args.yes:
         raise ValueError("send-now emails the letter straight away: add --yes to confirm.")
     name = app.send_now(args.subject, _body(args.body_file))
@@ -48,12 +57,15 @@ def main(argv: list[str] | None = None, app: service.App | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     add = commands.add_parser("add", parents=[common], help="queue a letter for a date")
     add.add_argument("--date", required=True, help="YYYY-MM-DD, after today")
+    add.add_argument("--clear-draft", action="store_true", help="also clear the draft once queued")
     now = commands.add_parser("send-now", parents=[common], help="email a letter straight away")
     now.add_argument("--yes", action="store_true", help="confirm sending")
     for writer in (add, now):
         writer.add_argument("--subject", required=True)
         writer.add_argument("--body-file", help="UTF-8 file; stdin when left out")
     commands.add_parser("list", parents=[common], help="waiting and sent letters")
+    draft = commands.add_parser("draft", parents=[common], help="print the saved answers, or --clear them")
+    draft.add_argument("--clear", action="store_true", help="move the draft to draft.cleared.json")
     cancel = commands.add_parser("cancel", parents=[common], help="move a letter to cancelled/")
     cancel.add_argument("id")
     args = parser.parse_args(argv)

@@ -112,6 +112,41 @@ def test_send_now_failure_saves_nothing(app, capsys):
     assert app.letters() == []
 
 
+def test_add_clear_draft_empties_the_draft_only_when_asked(app, capsys):
+    app.save_draft({"Gaming": "invented"})
+    run(app, capsys, "add", "--subject", "Hi", "--date", TOMORROW, body="x")
+    assert app.draft_answers() == [("Gaming", "invented")]
+    run(app, capsys, "add", "--subject", "Yes", "--date", TOMORROW, "--clear-draft", body="x")
+    assert app.draft_answers() == []
+    assert (app.root / "data" / "draft.cleared.json").exists()
+
+
+def test_draft_prints_non_empty_answers_as_headings(app, capsys):
+    app.save_draft({"Music": "Invented song", "Gaming": ""})
+    assert cli.main(["draft"], app=app) == 0
+    assert capsys.readouterr().out == "## Music\nInvented song\n"
+
+
+def test_draft_json_lists_answers(app, capsys):
+    app.save_draft({"Music": "Invented song"})
+    code, result = run(app, capsys, "draft")
+    assert code == 0 and result == {"answers": {"Music": "Invented song"}}
+
+
+def test_empty_draft_says_so(app, capsys):
+    assert cli.main(["draft"], app=app) == 0
+    assert "No draft answers." in capsys.readouterr().out
+
+
+def test_draft_clear_moves_it_aside(app, capsys):
+    app.save_draft({"Music": "Invented song"})
+    code, result = run(app, capsys, "draft", "--clear")
+    assert code == 0 and result == {"cleared": True}
+    assert app.draft_answers() == []
+    code, result = run(app, capsys, "draft", "--clear")
+    assert code == 0 and result == {"cleared": False}
+
+
 def test_a_name_taken_by_another_process_is_not_overwritten(app):
     first = app.letters_dir() / app.create_letter("One", "a", TOMORROW)
     with pytest.raises(FileExistsError):
