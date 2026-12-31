@@ -49,6 +49,7 @@ The web page and the command line are thin front ends: saving, validation and se
 ## Safety rules
 
 - Never commit `config/email.json`, `config/config.yaml` or anything in `data/`
+- This repo is public and letters are personal: never commit a letter, a draft or any letter text
 - The server binds loopback only; every write needs the per-launch token
 - A test email uses a real SMTP connection: check the inbox before calling sending done
 - Never send a test email unasked: say so before any send, delivery is already proven

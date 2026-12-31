@@ -10,3 +10,8 @@ __pycache__/
 *.pem
 .venv/
 venv/
+
+# letters are personal: never commit one, wherever the letters folder is
+*SEND-*.md
+*futureme-letter*
+drafts/
