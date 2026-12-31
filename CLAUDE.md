@@ -19,6 +19,7 @@ Preferred flow: compose, then the user seals in the Write tab.
 2. Show the full draft, subject and date. Compose only after the user says yes to the draft.
 3. Save the body to a temporary file outside the repo, run `python src/cli.py compose --subject "..." --date YYYY-MM-DD --body-file <file>`, then delete the file. Compose queues nothing.
 4. Tell the user the letter is in the Write tab, where they review, edit and seal it. Check the page is up with `python src/web.py --check` (letters are only delivered while the app runs; `--launch` starts it).
+5. Edits on request, until the user is happy: run `python src/cli.py compose --show` first (the user may have changed the draft in the Write tab), change only what was asked, then run `compose` again with the whole letter (step 3). The page updates by itself; if the user has unsaved typing it asks first. The user seals.
 
 Compose replaces any earlier drafted letter; `compose --clear` removes it. Queueing directly with `add` is only for when the user asks to queue without opening the page.
 

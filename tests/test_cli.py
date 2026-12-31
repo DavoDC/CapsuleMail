@@ -178,3 +178,28 @@ def test_a_name_taken_by_another_process_is_not_overwritten(app):
     assert list(app.letters_dir().glob("*.tmp")) == []
     second = app.create_letter("Two", "b", TOMORROW)
     assert second != first.name and len(app.letters()) == 2
+
+
+def test_compose_show_prints_the_draft_with_the_users_edits(app, capsys, tmp_path):
+    body_file = tmp_path / "draft.txt"
+    body_file.write_text("Claude's text", encoding="utf-8")
+    run(app, capsys, "compose", "--subject", "Hi", "--date", TOMORROW, "--body-file", str(body_file))
+    draft = app.read_compose()
+    app.save_compose_edit(draft["id"], "Hi, edited", "The user's words", TOMORROW)
+    code, result = run(app, capsys, "compose", "--show")
+    assert code == 0
+    assert (result["subject"], result["send_date"], result["body"]) == ("Hi, edited", TOMORROW, "The user's words")
+    assert result["id"] == app.read_compose()["id"]
+    assert app.read_compose()["body"] == "The user's words"
+
+
+def test_compose_show_text_gives_subject_date_then_body(app, capsys):
+    app.save_compose("Hi", "Dear me", TOMORROW)
+    assert cli.main(["compose", "--show"], app=app) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[:3] == ["Subject: Hi", f"Date: {TOMORROW}", ""]
+    assert "\n".join(lines[3:]).strip() == "Dear me"
+
+
+def test_compose_show_with_no_draft_says_so(app, capsys):
+    assert run(app, capsys, "compose", "--show") == (0, {"letter": None})

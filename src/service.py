@@ -52,6 +52,10 @@ def _write_json(path: Path, data: dict) -> None:
         temp.unlink(missing_ok=True)
 
 
+class StaleDraft(ValueError):
+    """An edit was based on a drafted letter that has since been replaced."""
+
+
 class App:
     def __init__(self, config_path: Path | None = None, root: Path = ROOT):
         self.root = Path(root)
@@ -243,12 +247,25 @@ class App:
 
     # compose: a letter Claude drafted, shown in the Write tab; nothing is queued until the user seals it
 
+    def _compose_letter(self, subject: str, body: str, send_date: str) -> dict:
+        subject, body = self._clean(subject, body)
+        return {"subject": subject, "body": body, "send_date": self._when(send_date).isoformat(),
+                "id": uuid.uuid4().hex}
+
     def save_compose(self, subject: str, body: str, send_date: str) -> dict:
         """Keep one drafted letter under a new id, replacing any earlier draft. Queues nothing."""
-        subject, body = self._clean(subject, body)
-        letter = {"subject": subject, "body": body, "send_date": self._when(send_date).isoformat(),
-                  "id": uuid.uuid4().hex}
+        letter = self._compose_letter(subject, body, send_date)
         with self.compose_lock:
+            _write_json(self.compose_path, letter)
+        return letter
+
+    def save_compose_edit(self, base_id: str, subject: str, body: str, send_date: str) -> dict:
+        """The user's edit to the drafted letter. Kept only while it is based on the current id, so it never
+        overwrites a newer version Claude drafted; the saved letter gets a new id."""
+        letter = self._compose_letter(subject, body, send_date)
+        with self.compose_lock:
+            if self.read_compose().get("id") != base_id:
+                raise StaleDraft("Claude has drafted a newer letter. Your edits were not saved.")
             _write_json(self.compose_path, letter)
         return letter
 

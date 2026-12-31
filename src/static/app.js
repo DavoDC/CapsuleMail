@@ -36,7 +36,11 @@ async function post(path, body) {
     body: JSON.stringify(body),
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error);
+  if (!response.ok) {
+    const error = new Error(result.error);
+    error.status = response.status;
+    throw error;
+  }
   return result;
 }
 
@@ -222,8 +226,8 @@ function pickDate(months) {
 }
 
 const saveDate = () => localStorage.setItem("draft-date", $("date").value);
-document.querySelectorAll("[data-months]").forEach((b) => { b.onclick = () => { pickDate(Number(b.dataset.months)); saveDate(); }; });
-$("date").oninput = () => { markPreset(""); saveDate(); };
+document.querySelectorAll("[data-months]").forEach((b) => { b.onclick = () => { pickDate(Number(b.dataset.months)); saveDate(); scheduleSave(); }; });
+$("date").oninput = () => { markPreset(""); saveDate(); scheduleSave(); };
 const tomorrow = new Date();
 tomorrow.setDate(tomorrow.getDate() + 1);
 $("date").min = iso(tomorrow);
@@ -236,7 +240,10 @@ if (kept && kept >= $("date").min) {
 
 for (const id of ["subject", "body"]) {
   $(id).value = localStorage.getItem(`draft-${id}`) || "";
-  $(id).addEventListener("input", () => localStorage.setItem(`draft-${id}`, $(id).value));
+  $(id).addEventListener("input", () => {
+    localStorage.setItem(`draft-${id}`, $(id).value);
+    scheduleSave();
+  });
 }
 
 // The letter shows *italics* and **bold** as they will arrive; the hidden #body keeps the markdown that is sent.
@@ -265,47 +272,117 @@ $("view").addEventListener("input", () => {
 });
 showBody();
 
-// A letter Claude drafted (data/letter.json) fills the Write tab once per id. Text the user typed is asked about first.
-const COMPOSE_APPLIED = "compose-applied";
-let drafted = "";  // id of the drafted letter on the page; sealing sends it so the server can clear it
+// A letter Claude drafted (data/letter.json) is shown in the Write tab and kept in step with it: the page polls
+// for a newer draft, and edits made here are saved back to the draft they are based on (base_id).
+const COMPOSE_APPLIED = "compose-applied";  // id of the draft the page last applied or saved
+const COMPOSE_DECLINED = "compose-declined";  // id of a newer draft the user chose not to take
+const COMPOSE_POLL = 2000;
+const HELD = "Claude's newer version was not applied. Your edits stay here and are not saved over it.";
+let synced = null;  // {id, subject, body, send_date}: the version the boxes last matched, applied or saved
 let composing = false;
+let composeBusy = false;  // a save is in flight: the page waits for it before taking any draft
+let composeTimer = null;
 
-function showDrafted(id) {
-  drafted = id;
-  $("compose-hint").hidden = !id;
+function setComposeStatus(text, bad) {
+  $("compose-status").textContent = text;
+  $("compose-status").className = bad ? "banner" : "hint";
+  $("compose-status").hidden = !text;
+}
+
+// Do the boxes hold something other than `version`? With no version, any text counts.
+function differs(version) {
+  const subject = $("subject").value;
+  const body = $("body").value;
+  if (!version) return Boolean(subject || body);
+  return subject !== version.subject || body !== version.body || $("date").value !== version.send_date;
+}
+
+function setDrafted(letter) {
+  synced = letter && letter.id ? { id: letter.id, subject: letter.subject, body: letter.body, send_date: letter.send_date } : null;
+  $("compose-hint").hidden = !synced;
+}
+
+function applyDraft(letter) {
+  $("subject").value = letter.subject;
+  $("body").value = letter.body;
+  showBody();
+  localStorage.setItem("draft-subject", letter.subject);
+  localStorage.setItem("draft-body", letter.body);
+  if (letter.send_date >= $("date").min) {
+    $("date").value = letter.send_date;
+    markPreset("");
+    saveDate();
+  }
+  localStorage.setItem(COMPOSE_APPLIED, letter.id);
+  setDrafted(letter);
+  setComposeStatus("");
+}
+
+// Decide what the server's draft means for the page. Nothing changed: leave the view alone.
+function takeDraft(letter) {
+  if (!letter.id) { setDrafted(null); return; }
+  if (synced && synced.id === letter.id) return;
+  if (localStorage.getItem(COMPOSE_DECLINED) === letter.id) { setComposeStatus(HELD, true); return; }
+  if (localStorage.getItem(COMPOSE_APPLIED) === letter.id) {
+    // The page applied this draft before (a reload): text in the boxes that differs from it is the user's edit.
+    setDrafted(letter);
+    if (differs(synced)) saveEdit();
+    return;
+  }
+  if (differs(synced) && !confirm("Claude drafted a new version of this letter. Replace your unsaved edits with it?")) {
+    localStorage.setItem(COMPOSE_DECLINED, letter.id);
+    setComposeStatus(HELD, true);
+    return;
+  }
+  applyDraft(letter);
 }
 
 async function loadCompose() {
-  if (fixture || composing) return;
+  if (fixture || composing || composeBusy) return;
   composing = true;
   try {
     const response = await fetch("/api/compose", { cache: "no-store" });
     const letter = await response.json();
     if (!response.ok) throw new Error(letter.error);
-    if (!letter.id) { showDrafted(""); return; }
-    if (localStorage.getItem(COMPOSE_APPLIED) === letter.id) { showDrafted(letter.id); return; }
-    const other = ($("subject").value && $("subject").value !== letter.subject)
-      || ($("body").value && $("body").value !== letter.body);
-    if (other && !confirm("Claude drafted a letter. Replace the subject and letter in the Write tab with it?")) {
-      showDrafted("");
-      return;
-    }
-    $("subject").value = letter.subject;
-    $("body").value = letter.body;
-    showBody();
-    localStorage.setItem("draft-subject", letter.subject);
-    localStorage.setItem("draft-body", letter.body);
-    if (letter.send_date >= $("date").min) {
-      $("date").value = letter.send_date;
-      markPreset("");
-      saveDate();
-    }
-    localStorage.setItem(COMPOSE_APPLIED, letter.id);
-    showDrafted(letter.id);
+    if (!composeBusy) takeDraft(letter);
   } catch (error) {
-    toast(`Could not load the drafted letter: ${error.message}`);
+    setComposeStatus(`Could not load the drafted letter: ${error.message}`, true);
   } finally {
     composing = false;
+  }
+}
+
+function pollCompose() {
+  if (!$("tab-write").hidden) loadCompose();
+}
+
+function scheduleSave() {
+  if (!synced) return;
+  setComposeStatus("Changes not saved yet.");
+  clearTimeout(composeTimer);
+  composeTimer = setTimeout(saveEdit, SAVE_DELAY);
+}
+
+// Saves the boxes to the draft they are based on. The server refuses a base Claude has replaced (409): the next
+// poll then asks before taking Claude's version, so nothing is overwritten.
+async function saveEdit() {
+  clearTimeout(composeTimer);
+  if (!synced) return;
+  if (composeBusy) { composeTimer = setTimeout(saveEdit, SAVE_DELAY); return; }
+  if (!differs(synced)) { setComposeStatus(""); return; }
+  const sent = { subject: $("subject").value, body: $("body").value, send_date: $("date").value };
+  composeBusy = true;
+  setComposeStatus("Saving...");
+  try {
+    const saved = await post("/api/compose", { base_id: synced.id, ...sent });
+    synced = { id: saved.id, ...sent };
+    localStorage.setItem(COMPOSE_APPLIED, saved.id);
+    setComposeStatus(`Saved ${new Date().toTimeString().slice(0, 8)}`);
+  } catch (error) {
+    if (error.status === 409) setComposeStatus("Claude has drafted a newer version. Your edits are not saved yet.", true);
+    else setComposeStatus(`Not saved: ${error.message}`, true);
+  } finally {
+    composeBusy = false;
   }
 }
 
@@ -313,12 +390,15 @@ $("write").onsubmit = (event) => {
   event.preventDefault();
   const when = $("date").value;
   act($("send"), async () => {
-    await post("/api/letters", { subject: $("subject").value, body: $("body").value, send_date: when, compose_id: drafted });
+    await post("/api/letters", { subject: $("subject").value, body: $("body").value, send_date: when,
+      compose_id: synced ? synced.id : "" });
     for (const id of ["subject", "body"]) { $(id).value = ""; localStorage.removeItem(`draft-${id}`); }
     showBody();
     localStorage.removeItem("draft-date");
     localStorage.removeItem(COMPOSE_APPLIED);
-    showDrafted("");
+    clearTimeout(composeTimer);
+    setDrafted(null);
+    setComposeStatus("");
   }, `Sealed until ${nice(when)}`);
 };
 
@@ -427,3 +507,4 @@ Promise.all([refresh(), loadDraft()]).then(() => {
   document.body.dataset.ready = "1";
 });
 setInterval(refresh, 3000);
+setInterval(pollCompose, COMPOSE_POLL);

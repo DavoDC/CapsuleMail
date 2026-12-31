@@ -48,10 +48,13 @@ python src/cli.py list
 python src/cli.py cancel <id from list>
 python src/cli.py send-now --subject "Hello" --body-file letter.txt --yes          # emails it immediately
 python src/cli.py compose --subject "Hello" --date 2031-05-10 --body-file letter.txt  # drafts it for the Write tab
+python src/cli.py compose --show                                                   # prints the drafted letter as it is now, your edits included
 python src/cli.py compose --clear                                                  # removes the drafted letter
 ```
 
 **Compose** is the preferred way to have a letter written for you. The letter appears in the **Write** tab with a note that it was drafted, and nothing is queued. You read it, change anything you like, and press **Seal letter**; only that queues it. A new draft replaces the old one. Sealing the drafted letter also clears the saved answers from **Questions**.
+
+Claude and you can edit the draft together, live. Your changes to the subject, letter and date save back to the draft about a second after you stop typing, and a new draft from Claude appears in the open page within a couple of seconds, without a reload. If you have typed something the page has not saved yet, it asks before replacing your text; a version you decline is not asked about again. A save based on an older draft is refused, so it never overwrites a newer version. Claude reads the draft with `compose --show` before changing it, so your edits are kept.
 
 Add `--json` for machine-readable output.
 

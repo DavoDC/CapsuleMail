@@ -328,6 +328,41 @@ class TestCompose:
             app.create_letter("", "Body", TOMORROW, compose_id=saved["id"])
         assert app.read_compose() == saved
 
+    def test_an_edit_based_on_the_current_id_gets_a_new_id(self, app):
+        saved = app.save_compose("Hi", "Body", TOMORROW)
+        edited = app.save_compose_edit(saved["id"], "Hi again", "The user's edit", TOMORROW)
+        assert edited["id"] != saved["id"]
+        assert app.read_compose() == edited
+        assert (edited["subject"], edited["body"]) == ("Hi again", "The user's edit")
+
+    def test_an_edit_based_on_an_old_id_is_refused_and_keeps_claudes_version(self, app):
+        first = app.save_compose("Hi", "Body", TOMORROW)
+        newer = app.save_compose("Hi", "Claude recomposed", TOMORROW)
+        with pytest.raises(service.StaleDraft):
+            app.save_compose_edit(first["id"], "Typed", "Typed over it", TOMORROW)
+        assert app.read_compose() == newer
+
+    def test_an_edit_with_no_draft_is_refused(self, app):
+        with pytest.raises(service.StaleDraft):
+            app.save_compose_edit("", "Typed", "Typed", TOMORROW)
+        assert app.read_compose() == {}
+
+    @pytest.mark.parametrize("subject,body,when", [
+        ("", "x", TOMORROW), ("x", "  ", TOMORROW), ("x", "y", "nonsense"),
+        ("x", "y", date.today().isoformat()),
+    ])
+    def test_an_edit_rejects_what_compose_rejects(self, app, subject, body, when):
+        saved = app.save_compose("Hi", "Body", TOMORROW)
+        with pytest.raises(ValueError):
+            app.save_compose_edit(saved["id"], subject, body, when)
+        assert app.read_compose() == saved
+
+    def test_sealing_after_an_edit_clears_the_draft_with_the_new_id(self, app):
+        saved = app.save_compose("Hi", "Body", TOMORROW)
+        edited = app.save_compose_edit(saved["id"], "Hi", "Edited", TOMORROW)
+        app.create_letter("Hi", "Edited", TOMORROW, compose_id=edited["id"])
+        assert len(app.letters()) == 1 and app.read_compose() == {}
+
 
 class TestComposePage:
     HTML = (web.STATIC / "index.html").read_text(encoding="utf-8")
@@ -345,6 +380,24 @@ class TestComposePage:
 
     def test_applied_id_is_remembered_and_sealing_sends_it(self):
         assert "localStorage" in self.JS and "compose_id" in self.JS
+
+    def test_status_line_for_saves_exists_and_starts_hidden(self):
+        assert re.search(r'<p[^>]*\bid="compose-status"[^>]*\bhidden\b', self.HTML)
+
+    def test_page_polls_the_draft_every_two_seconds_and_only_while_write_is_shown(self):
+        assert "COMPOSE_POLL = 2000" in self.JS
+        assert "setInterval(pollCompose, COMPOSE_POLL)" in self.JS
+        assert 'function pollCompose' in self.JS and '$("tab-write").hidden' in self.JS
+
+    def test_edits_are_saved_back_with_the_id_they_are_based_on(self):
+        assert 'post("/api/compose"' in self.JS and "base_id" in self.JS
+        assert "SAVE_DELAY" in self.JS
+
+    def test_a_refused_save_is_shown_and_never_overwrites_claude(self):
+        assert "error.status === 409" in self.JS
+
+    def test_a_declined_version_is_remembered_and_not_asked_again(self):
+        assert "compose-declined" in self.JS
 
 
 class TestParseLetter:
@@ -403,6 +456,37 @@ class TestServer:
         assert json.loads(_call(server + "/api/compose")[1]) == {}
         saved = app.save_compose("Hi", "Body", TOMORROW)
         assert json.loads(_call(server + "/api/compose")[1]) == saved
+
+    def test_edit_endpoint_saves_and_returns_the_new_letter(self, server, app):
+        saved = app.save_compose("Hi", "Body", TOMORROW)
+        token = json.loads(_call(server + "/state.json")[1])["token"]
+        body = {"base_id": saved["id"], "subject": "Hi", "body": "Edited", "send_date": TOMORROW}
+        status, reply = _call(server + "/api/compose", body, {"Content-Type": "application/json", "X-Token": token})
+        reply = json.loads(reply)
+        assert status == 200 and reply["id"] != saved["id"] and reply["body"] == "Edited"
+        assert app.read_compose() == reply
+
+    def test_edit_endpoint_needs_the_token(self, server, app):
+        saved = app.save_compose("Hi", "Body", TOMORROW)
+        body = {"base_id": saved["id"], "subject": "Hi", "body": "Edited", "send_date": TOMORROW}
+        assert _call(server + "/api/compose", body, {"Content-Type": "application/json"})[0] == 403
+        assert app.read_compose() == saved
+
+    def test_stale_edit_endpoint_is_a_409_and_keeps_claudes_version(self, server, app):
+        first = app.save_compose("Hi", "Body", TOMORROW)
+        newer = app.save_compose("Hi", "Claude recomposed", TOMORROW)
+        token = json.loads(_call(server + "/state.json")[1])["token"]
+        body = {"base_id": first["id"], "subject": "Hi", "body": "Typed", "send_date": TOMORROW}
+        status, reply = _call(server + "/api/compose", body, {"Content-Type": "application/json", "X-Token": token})
+        assert status == 409 and "error" in json.loads(reply)
+        assert app.read_compose() == newer
+
+    def test_edit_endpoint_with_bad_input_is_a_400(self, server, app):
+        saved = app.save_compose("Hi", "Body", TOMORROW)
+        token = json.loads(_call(server + "/state.json")[1])["token"]
+        body = {"base_id": saved["id"], "subject": "", "body": "Edited", "send_date": TOMORROW}
+        assert _call(server + "/api/compose", body, {"Content-Type": "application/json", "X-Token": token})[0] == 400
+        assert app.read_compose() == saved
 
     def test_seal_with_the_compose_id_clears_the_draft(self, server, app):
         app.save_compose("Hi", "Body", TOMORROW)

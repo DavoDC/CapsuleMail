@@ -167,6 +167,7 @@ def make_server(app: service.App, port: int) -> ThreadingHTTPServer:
                     return self._reply(413, {"error": "That letter is too long."})
                 body = json.loads(self.rfile.read(length) or b"{}")
                 path = urllib.parse.urlsplit(self.path).path
+                reply = {"ok": True}
                 if path == "/api/quit" and getattr(self.server, "allow_quit", False):
                     self._reply(200, {"ok": True})
                     threading.Thread(target=self.server.shutdown, daemon=True).start()
@@ -174,6 +175,9 @@ def make_server(app: service.App, port: int) -> ThreadingHTTPServer:
                 if path == "/api/letters":
                     app.create_letter(body.get("subject"), body.get("body"), body.get("send_date"),
                                       compose_id=body.get("compose_id") or "")
+                elif path == "/api/compose":
+                    reply = app.save_compose_edit(body.get("base_id") or "", body.get("subject"),
+                                                  body.get("body"), body.get("send_date"))
                 elif path == "/api/draft":
                     app.save_draft(body.get("answers"))
                 elif path == "/api/cancel":
@@ -186,12 +190,14 @@ def make_server(app: service.App, port: int) -> ThreadingHTTPServer:
                     log.warning("[app-error] %s", str(body.get("message", ""))[:500])
                 else:
                     return self._reply(404, {"error": "Not found."})
+            except service.StaleDraft as error:  # before ValueError: a newer draft exists, nothing was written
+                return self._reply(409, {"error": str(error)})
             except (ValueError, AttributeError) as error:
                 return self._reply(400, {"error": str(error)})
             except OSError as error:
                 log.error("write failed: %s", error)
                 return self._reply(500, {"error": "Could not save. See data/logs/web.log."})
-            return self._reply(200, {"ok": True})
+            return self._reply(200, reply)
 
     class Server(ThreadingHTTPServer):
         allow_reuse_address = os.name != "nt"  # on Windows reuse lets two servers share a port
