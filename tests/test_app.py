@@ -1,6 +1,7 @@
 """Tests for the web app: letter store, settings and the request guard."""
 
 import json
+import re
 import sys
 import threading
 import urllib.error
@@ -252,6 +253,92 @@ class TestQuestionsPage:
         assert "innerHTML" not in self.JS and "insertAdjacentHTML" not in self.JS and "outerHTML" not in self.JS
 
 
+class TestCompose:
+    """A letter Claude drafts for the Write tab: kept in data/letter.json, queued only when the user seals it."""
+
+    def test_save_writes_the_compose_file(self, app):
+        saved = app.save_compose("Invented subject", "Invented body", TOMORROW)
+        stored = json.loads((app.root / "data" / "letter.json").read_text(encoding="utf-8"))
+        assert stored == saved
+        assert (stored["subject"], stored["body"], stored["send_date"]) == ("Invented subject", "Invented body", TOMORROW)
+        assert stored["id"]
+
+    def test_every_compose_gets_a_new_id(self, app):
+        first = app.save_compose("a", "b", TOMORROW)["id"]
+        second = app.save_compose("a", "b", TOMORROW)["id"]
+        assert first != second
+
+    def test_compose_queues_nothing(self, app):
+        app.save_compose("Not yet", "Still a draft", TOMORROW)
+        assert app.letters() == []
+
+    @pytest.mark.parametrize("subject,body,when", [
+        ("", "x", TOMORROW), ("x", "  ", TOMORROW), ("x", "y", "nonsense"),
+        ("x", "y", date.today().isoformat()),
+    ])
+    def test_compose_rejects_what_create_letter_rejects(self, app, subject, body, when):
+        with pytest.raises(ValueError):
+            app.save_compose(subject, body, when)
+        assert not (app.root / "data" / "letter.json").exists()
+
+    def test_read_is_empty_when_nothing_is_drafted(self, app):
+        assert app.read_compose() == {}
+
+    def test_read_returns_the_saved_draft(self, app):
+        saved = app.save_compose("Hi", "Body", TOMORROW)
+        assert app.read_compose() == saved
+
+    def test_clear_removes_the_draft_once(self, app):
+        app.save_compose("Hi", "Body", TOMORROW)
+        assert app.clear_compose() is True
+        assert app.read_compose() == {}
+        assert app.clear_compose() is False
+
+    def test_clear_with_an_id_only_removes_that_draft(self, app):
+        saved = app.save_compose("Hi", "Body", TOMORROW)
+        assert app.clear_compose(only="someone-else") is False
+        assert app.read_compose() == saved
+
+    def test_sealing_the_drafted_letter_clears_draft_and_answers(self, app):
+        app.save_draft({"Gaming": "invented answer"})
+        saved = app.save_compose("Hi", "Body", TOMORROW)
+        app.create_letter("Hi", "Body", TOMORROW, compose_id=saved["id"])
+        assert len(app.letters()) == 1
+        assert app.read_compose() == {}
+        assert app.draft_answers() == []
+
+    def test_sealing_something_else_keeps_the_draft_and_answers(self, app):
+        app.save_draft({"Gaming": "kept"})
+        saved = app.save_compose("Hi", "Body", TOMORROW)
+        app.create_letter("Own", "typed", TOMORROW, compose_id="old-id")
+        assert app.read_compose() == saved
+        assert app.draft_answers() == [("Gaming", "kept")]
+
+    def test_a_refused_seal_keeps_the_draft(self, app):
+        saved = app.save_compose("Hi", "Body", TOMORROW)
+        with pytest.raises(ValueError):
+            app.create_letter("", "Body", TOMORROW, compose_id=saved["id"])
+        assert app.read_compose() == saved
+
+
+class TestComposePage:
+    HTML = (web.STATIC / "index.html").read_text(encoding="utf-8")
+    JS = (web.STATIC / "app.js").read_text(encoding="utf-8")
+
+    def test_hint_exists_and_starts_hidden(self):
+        assert re.search(r'<p[^>]*\bid="compose-hint"[^>]*\bhidden\b', self.HTML)
+
+    def test_page_reads_the_draft_and_asks_before_replacing_text(self):
+        assert "/api/compose" in self.JS and "confirm(" in self.JS
+
+    def test_prefill_uses_the_existing_draft_keys(self):
+        for key in ("draft-subject", "draft-body", "draft-date"):
+            assert key in self.JS
+
+    def test_applied_id_is_remembered_and_sealing_sends_it(self):
+        assert "localStorage" in self.JS and "compose_id" in self.JS
+
+
 class TestParseLetter:
     def test_subject_line_wins_and_leaves_the_body(self):
         assert parse_letter("Subject: Hi\n\nBody", "a-SEND-2030-01-01.md") == ("Hi", "Body")
@@ -303,6 +390,19 @@ class TestServer:
     def test_fixture_never_touches_real_letters(self, server, app):
         status, body = _call(server + "/state.json?fixture=full")
         assert status == 200 and json.loads(body)["letters"] and app.letters() == []
+
+    def test_compose_endpoint_is_empty_until_claude_drafts(self, server, app):
+        assert json.loads(_call(server + "/api/compose")[1]) == {}
+        saved = app.save_compose("Hi", "Body", TOMORROW)
+        assert json.loads(_call(server + "/api/compose")[1]) == saved
+
+    def test_seal_with_the_compose_id_clears_the_draft(self, server, app):
+        app.save_compose("Hi", "Body", TOMORROW)
+        compose_id = app.read_compose()["id"]
+        token = json.loads(_call(server + "/state.json")[1])["token"]
+        body = {"subject": "Hi", "body": "Body", "send_date": TOMORROW, "compose_id": compose_id}
+        status, _ = _call(server + "/api/letters", body, {"Content-Type": "application/json", "X-Token": token})
+        assert status == 200 and len(app.letters()) == 1 and app.read_compose() == {}
 
     def test_unknown_path(self, server):
         assert _call(server + "/../config/config.yaml")[0] == 404

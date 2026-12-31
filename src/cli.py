@@ -5,9 +5,12 @@ python src/cli.py list
 python src/cli.py cancel ID
 python src/cli.py send-now --subject S --yes [--body-file F]          emails it straight away
 python src/cli.py draft [--clear]                                     answers saved in the draft
+python src/cli.py compose --subject S --date YYYY-MM-DD --body-file F  drafts a letter for the Write tab
+python src/cli.py compose --clear                                     removes the drafted letter
 
 Add --json to any command. Queued letters are delivered by the running app, never by this command.
 add --clear-draft also clears the draft once the letter is queued (only when the user says yes).
+compose queues nothing: the user reviews, edits and seals the drafted letter in the Write tab.
 """
 
 import argparse
@@ -37,6 +40,15 @@ def _run(args, app: service.App) -> tuple[dict, str]:
     if args.command == "add":
         name = app.create_letter(args.subject, _body(args.body_file), args.date, clear_draft=args.clear_draft)
         return {"id": name, "send_date": args.date}, f"Queued for {args.date}: {name}"
+    if args.command == "compose":
+        if args.clear:
+            cleared = app.clear_compose()
+            return {"cleared": cleared}, "Drafted letter cleared." if cleared else "No drafted letter to clear."
+        if not (args.subject and args.date and args.body_file):
+            raise ValueError("compose needs --subject, --date and --body-file (or --clear).")
+        letter = app.save_compose(args.subject, _body(args.body_file), args.date)
+        text = f"Drafted for {letter['send_date']}. Review and seal it in the Write tab; nothing is queued."
+        return {"id": letter["id"], "send_date": letter["send_date"]}, text
     if args.command == "draft":
         if args.clear:
             cleared = app.clear_draft()
@@ -64,6 +76,11 @@ def main(argv: list[str] | None = None, app: service.App | None = None) -> int:
         writer.add_argument("--subject", required=True)
         writer.add_argument("--body-file", help="UTF-8 file; stdin when left out")
     commands.add_parser("list", parents=[common], help="waiting and sent letters")
+    compose = commands.add_parser("compose", parents=[common], help="draft a letter for the Write tab, or --clear it")
+    compose.add_argument("--subject")
+    compose.add_argument("--date", help="YYYY-MM-DD, after today")
+    compose.add_argument("--body-file", help="UTF-8 file with the letter")
+    compose.add_argument("--clear", action="store_true", help="remove the drafted letter")
     draft = commands.add_parser("draft", parents=[common], help="print the saved answers, or --clear them")
     draft.add_argument("--clear", action="store_true", help="move the draft to draft.cleared.json")
     cancel = commands.add_parser("cancel", parents=[common], help="move a letter to cancelled/")

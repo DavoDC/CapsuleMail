@@ -147,6 +147,29 @@ def test_draft_clear_moves_it_aside(app, capsys):
     assert code == 0 and result == {"cleared": False}
 
 
+def test_compose_saves_a_draft_and_queues_nothing(app, capsys, tmp_path):
+    body_file = tmp_path / "draft.txt"
+    body_file.write_text("Dear me", encoding="utf-8")
+    code, result = run(app, capsys, "compose", "--subject", "Hi", "--date", TOMORROW, "--body-file", str(body_file))
+    assert (code, result["send_date"]) == (0, TOMORROW)
+    assert app.read_compose()["id"] == result["id"] and app.read_compose()["body"] == "Dear me"
+    assert app.letters() == []
+
+
+def test_compose_without_a_body_file_is_refused(app, capsys):
+    code, result = run(app, capsys, "compose", "--subject", "Hi", "--date", TOMORROW)
+    assert code == 1 and "--body-file" in result["error"]
+    assert app.read_compose() == {}
+
+
+def test_compose_clear_removes_the_draft(app, capsys, tmp_path):
+    body_file = tmp_path / "draft.txt"
+    body_file.write_text("x", encoding="utf-8")
+    run(app, capsys, "compose", "--subject", "Hi", "--date", TOMORROW, "--body-file", str(body_file))
+    assert run(app, capsys, "compose", "--clear") == (0, {"cleared": True})
+    assert run(app, capsys, "compose", "--clear") == (0, {"cleared": False})
+
+
 def test_a_name_taken_by_another_process_is_not_overwritten(app):
     first = app.letters_dir() / app.create_letter("One", "a", TOMORROW)
     with pytest.raises(FileExistsError):

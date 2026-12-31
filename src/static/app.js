@@ -182,6 +182,7 @@ function show(name) {
   // Leaving Sent reseals whatever was read.
   if (tab !== "sent" && data) render();
   if (tab === "questions") loadDraft();
+  if (tab === "write") loadCompose();
   history.replaceState(null, "", `${location.pathname}${location.search}#${tab}`);
 }
 
@@ -238,13 +239,58 @@ for (const id of ["subject", "body"]) {
   $(id).addEventListener("input", () => localStorage.setItem(`draft-${id}`, $(id).value));
 }
 
+// A letter Claude drafted (data/letter.json) fills the Write tab once per id. Text the user typed is asked about first.
+const COMPOSE_APPLIED = "compose-applied";
+let drafted = "";  // id of the drafted letter on the page; sealing sends it so the server can clear it
+let composing = false;
+
+function showDrafted(id) {
+  drafted = id;
+  $("compose-hint").hidden = !id;
+}
+
+async function loadCompose() {
+  if (fixture || composing) return;
+  composing = true;
+  try {
+    const response = await fetch("/api/compose", { cache: "no-store" });
+    const letter = await response.json();
+    if (!response.ok) throw new Error(letter.error);
+    if (!letter.id) { showDrafted(""); return; }
+    if (localStorage.getItem(COMPOSE_APPLIED) === letter.id) { showDrafted(letter.id); return; }
+    const other = ($("subject").value && $("subject").value !== letter.subject)
+      || ($("body").value && $("body").value !== letter.body);
+    if (other && !confirm("Claude drafted a letter. Replace the subject and letter in the Write tab with it?")) {
+      showDrafted("");
+      return;
+    }
+    $("subject").value = letter.subject;
+    $("body").value = letter.body;
+    localStorage.setItem("draft-subject", letter.subject);
+    localStorage.setItem("draft-body", letter.body);
+    if (letter.send_date >= $("date").min) {
+      $("date").value = letter.send_date;
+      markPreset("");
+      saveDate();
+    }
+    localStorage.setItem(COMPOSE_APPLIED, letter.id);
+    showDrafted(letter.id);
+  } catch (error) {
+    toast(`Could not load the drafted letter: ${error.message}`);
+  } finally {
+    composing = false;
+  }
+}
+
 $("write").onsubmit = (event) => {
   event.preventDefault();
   const when = $("date").value;
   act($("send"), async () => {
-    await post("/api/letters", { subject: $("subject").value, body: $("body").value, send_date: when });
+    await post("/api/letters", { subject: $("subject").value, body: $("body").value, send_date: when, compose_id: drafted });
     for (const id of ["subject", "body"]) { $(id).value = ""; localStorage.removeItem(`draft-${id}`); }
     localStorage.removeItem("draft-date");
+    localStorage.removeItem(COMPOSE_APPLIED);
+    showDrafted("");
   }, `Sealed until ${nice(when)}`);
 };
 
@@ -346,6 +392,7 @@ window.__debug = {
 // Demo data only: #sealing shows Sent with the seal question open, for screenshots.
 if (fixture && location.hash === "#sealing") { show("sent"); askSeals(() => {}); }
 else show(location.hash.slice(1));
+loadCompose();
 fetch("/api/build").then((r) => r.json()).then((b) => { $("build").textContent = b.line; });
 Promise.all([refresh(), loadDraft()]).then(() => {
   document.body.dataset.overflow = String(document.documentElement.scrollWidth > innerWidth);

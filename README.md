@@ -47,7 +47,11 @@ python src/cli.py add --subject "Hello" --date 2031-05-10 --body-file letter.txt
 python src/cli.py list
 python src/cli.py cancel <id from list>
 python src/cli.py send-now --subject "Hello" --body-file letter.txt --yes          # emails it immediately
+python src/cli.py compose --subject "Hello" --date 2031-05-10 --body-file letter.txt  # drafts it for the Write tab
+python src/cli.py compose --clear                                                  # removes the drafted letter
 ```
+
+**Compose** is the preferred way to have a letter written for you. The letter appears in the **Write** tab with a note that it was drafted, and nothing is queued. You read it, change anything you like, and press **Seal letter**; only that queues it. A new draft replaces the old one. Sealing the drafted letter also clears the saved answers from **Questions**.
 
 Add `--json` for machine-readable output.
 

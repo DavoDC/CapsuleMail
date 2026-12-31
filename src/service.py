@@ -6,6 +6,7 @@ import os
 import smtplib
 import threading
 import time
+import uuid
 from datetime import date, datetime
 from pathlib import Path
 
@@ -57,10 +58,12 @@ class App:
         self.config_path = Path(config_path or self.root / "config" / "config.yaml")
         self.lock = threading.Lock()
         self.draft_lock = threading.Lock()
+        self.compose_lock = threading.Lock()
         self.health_path = self.root / "data" / "health.json"
         self.email_path = self.config_path.parent / "email.json"
         self.draft_path = self.root / "data" / "draft.json"
         self.cleared_path = self.root / "data" / "draft.cleared.json"
+        self.compose_path = self.root / "data" / "letter.json"
 
     # settings
 
@@ -145,16 +148,24 @@ class App:
     def _letter(subject: str, body: str) -> str:
         return f"Subject: {subject}\n\n{body}\n"
 
-    def create_letter(self, subject: str, body: str, send_date: str, clear_draft: bool = False) -> str:
-        subject, body = self._clean(subject, body)
+    @staticmethod
+    def _when(send_date) -> date:
         try:
             when = date.fromisoformat(str(send_date))
         except ValueError:
             raise ValueError("Pick a delivery date.") from None
         if when <= date.today():
             raise ValueError("The delivery date must be after today.")
-        name = self._save(when, self._letter(subject, body))
+        return when
+
+    def create_letter(self, subject: str, body: str, send_date: str, clear_draft: bool = False,
+                      compose_id: str = "") -> str:
+        subject, body = self._clean(subject, body)
+        name = self._save(self._when(send_date), self._letter(subject, body))
         if clear_draft:  # only when the caller asks: the draft is kept otherwise
+            self.clear_draft()
+        # Sealing the letter Claude drafted: that draft and its question answers are used up.
+        if compose_id and self.clear_compose(only=compose_id):
             self.clear_draft()
         return name
 
@@ -228,6 +239,33 @@ class App:
             if not self.draft_path.exists():
                 return False
             os.replace(self.draft_path, self.cleared_path)
+            return True
+
+    # compose: a letter Claude drafted, shown in the Write tab; nothing is queued until the user seals it
+
+    def save_compose(self, subject: str, body: str, send_date: str) -> dict:
+        """Keep one drafted letter under a new id, replacing any earlier draft. Queues nothing."""
+        subject, body = self._clean(subject, body)
+        letter = {"subject": subject, "body": body, "send_date": self._when(send_date).isoformat(),
+                  "id": uuid.uuid4().hex}
+        with self.compose_lock:
+            _write_json(self.compose_path, letter)
+        return letter
+
+    def read_compose(self) -> dict:
+        """The drafted letter, or {} when there is none."""
+        try:
+            stored = json.loads(self.compose_path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            return {}
+        return stored if isinstance(stored, dict) and stored.get("id") else {}
+
+    def clear_compose(self, only: str = "") -> bool:
+        """Remove the drafted letter. With only=ID, remove it only when it still has that id. True when removed."""
+        with self.compose_lock:
+            if not self.compose_path.exists() or (only and self.read_compose().get("id") != only):
+                return False
+            self.compose_path.unlink()
             return True
 
     # sending

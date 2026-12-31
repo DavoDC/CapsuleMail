@@ -146,6 +146,8 @@ def make_server(app: service.App, port: int) -> ThreadingHTTPServer:
                     return self._reply(200, app.read_letter(query.get("id", "")))
                 if url.path == "/api/draft":
                     return self._reply(200, app.draft_form())
+                if url.path == "/api/compose":
+                    return self._reply(200, app.read_compose())
                 if name in TYPES:
                     return self._reply(200, (STATIC / name).read_bytes(), TYPES[name])
             except ValueError as error:
@@ -170,7 +172,8 @@ def make_server(app: service.App, port: int) -> ThreadingHTTPServer:
                     threading.Thread(target=self.server.shutdown, daemon=True).start()
                     return None
                 if path == "/api/letters":
-                    app.create_letter(body.get("subject"), body.get("body"), body.get("send_date"))
+                    app.create_letter(body.get("subject"), body.get("body"), body.get("send_date"),
+                                      compose_id=body.get("compose_id") or "")
                 elif path == "/api/draft":
                     app.save_draft(body.get("answers"))
                 elif path == "/api/cancel":
