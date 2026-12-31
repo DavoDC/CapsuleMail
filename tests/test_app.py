@@ -252,7 +252,10 @@ class TestQuestionsPage:
     def test_write_tab_bolds_the_subject_and_shows_the_whole_letter(self):
         css = (Path(__file__).resolve().parents[1] / "src" / "static" / "app.css").read_text(encoding="utf-8")
         assert "#subject { font-weight: 700;" in css
-        assert "#body { field-sizing: content;" in css
+        assert "#view { white-space: pre-wrap;" in css
+        page = (Path(__file__).resolve().parents[1] / "src" / "static" / "index.html").read_text(encoding="utf-8")
+        assert 'id="view" contenteditable="plaintext-only"' in page
+        assert '<textarea id="body" hidden>' in page
 
     def test_page_never_writes_data_as_html(self):
         assert "innerHTML" not in self.JS and "insertAdjacentHTML" not in self.JS and "outerHTML" not in self.JS

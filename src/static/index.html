@@ -23,8 +23,8 @@
     <form id="write" class="card" data-testid="write">
       <label class="sr" for="subject">Subject</label>
       <input id="subject" placeholder="Subject" maxlength="150" required autocomplete="off">
-      <label class="sr" for="body">Letter</label>
-      <textarea id="body" rows="11" placeholder="Dear future me," required></textarea>
+      <div id="view" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Letter" data-placeholder="Dear future me,"></div> <!-- sweep-allow: generic placeholder -->
+      <textarea id="body" hidden></textarea>
       <div class="when" role="group" aria-label="Deliver in">
         <button type="button" data-months="1">1 month</button>
         <button type="button" data-months="6">6 months</button>

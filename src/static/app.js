@@ -239,6 +239,32 @@ for (const id of ["subject", "body"]) {
   $(id).addEventListener("input", () => localStorage.setItem(`draft-${id}`, $(id).value));
 }
 
+// The letter shows *italics* and **bold** as they will arrive; the hidden #body keeps the markdown that is sent.
+function showBody() {
+  const parts = $("body").value.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/);
+  $("view").replaceChildren(...parts.map((part, i) => {
+    if (i % 2 === 0) return document.createTextNode(part);
+    const marks = part.startsWith("**") ? 2 : 1;
+    return el(marks === 2 ? "strong" : "em", "", part.slice(marks, -marks));
+  }).filter((node) => node.textContent));
+}
+
+function markdownOf(node) {
+  if (node.nodeType === Node.TEXT_NODE) return node.data;
+  if (node.nodeName === "BR") return "\n";
+  const inner = [...node.childNodes].map(markdownOf).join("");
+  const mark = { EM: "*", I: "*", STRONG: "**", B: "**" }[node.nodeName];
+  return mark && inner.trim() ? `${mark}${inner}${mark}` : inner;
+}
+
+$("view").addEventListener("input", () => {
+  // A lone trailing line break is the browser's caret filler, not part of the letter.
+  $("body").value = markdownOf($("view")).replace(/\n$/, "");
+  if (!$("body").value) $("view").replaceChildren();
+  $("body").dispatchEvent(new Event("input"));
+});
+showBody();
+
 // A letter Claude drafted (data/letter.json) fills the Write tab once per id. Text the user typed is asked about first.
 const COMPOSE_APPLIED = "compose-applied";
 let drafted = "";  // id of the drafted letter on the page; sealing sends it so the server can clear it
@@ -266,6 +292,7 @@ async function loadCompose() {
     }
     $("subject").value = letter.subject;
     $("body").value = letter.body;
+    showBody();
     localStorage.setItem("draft-subject", letter.subject);
     localStorage.setItem("draft-body", letter.body);
     if (letter.send_date >= $("date").min) {
@@ -288,6 +315,7 @@ $("write").onsubmit = (event) => {
   act($("send"), async () => {
     await post("/api/letters", { subject: $("subject").value, body: $("body").value, send_date: when, compose_id: drafted });
     for (const id of ["subject", "body"]) { $(id).value = ""; localStorage.removeItem(`draft-${id}`); }
+    showBody();
     localStorage.removeItem("draft-date");
     localStorage.removeItem(COMPOSE_APPLIED);
     showDrafted("");
