@@ -1,5 +1,6 @@
 """What the web app can do: list, write and cancel letters, settings, sending."""
 
+import hashlib
 import json
 import smtplib
 import threading
@@ -154,17 +155,28 @@ class App:
 
     # health
 
+    def _details(self) -> dict:
+        """What a stored result was proven with: the sign-in, and where mail goes."""
+        config = self.config()
+        sign_in = [config["smtp"].get(key, "") for key in ("provider", "email", "app_password")]
+        return {"account": hashlib.sha256(json.dumps(sign_in).encode()).hexdigest(),
+                "recipient": config["recipients"].get("primary", "")}
+
     def _stored(self) -> dict:
         try:
-            if self.email_path.exists() and self.email_path.stat().st_mtime > self.health_path.stat().st_mtime:
-                return {}  # results belong to the old details
-            return json.loads(self.health_path.read_text(encoding="utf-8"))
+            stored = json.loads(self.health_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
+        now = self._details()
+        if stored.get("account", now["account"]) != now["account"]:
+            return {}
+        if stored.get("recipient", now["recipient"]) != now["recipient"]:
+            stored.pop("tested", None)
+        return stored
 
     def _remember(self, **values) -> None:
         self.health_path.parent.mkdir(parents=True, exist_ok=True)
-        self.health_path.write_text(json.dumps({**self._stored(), **values}), encoding="utf-8")
+        self.health_path.write_text(json.dumps({**self._stored(), **values, **self._details()}), encoding="utf-8")
 
     def check_login(self, max_age: float = 0) -> None:
         """Prove the server accepts the password, without sending anything."""

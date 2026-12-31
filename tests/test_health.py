@@ -1,5 +1,6 @@
 """Delivery health (login without sending), build line and autostart."""
 
+import json
 import os
 import smtplib
 import sys
@@ -98,6 +99,29 @@ def test_password_pasted_into_email_json_is_used(app):
     config = app.config()
     assert config["smtp"]["app_password"] == "abcd"
     assert config["recipients"]["primary"] == "c@example.com"
+
+
+def _save(app, **changes):
+    mail = {"provider": "gmail", "email": "a@example.com", "app_password": "pw", "recipient": "", **changes}
+    app.email_path.write_text(json.dumps(mail), encoding="utf-8")
+    later = app.health_path.stat().st_mtime + 5
+    os.utime(app.email_path, (later, later))
+
+
+def test_saving_the_same_details_keeps_the_results(app):
+    with patch("service.send_message"):
+        app.send_test()
+    _save(app)
+    health = service.App(config_path=app.config_path, root=app.root).health()  # as after a restart
+    assert health["tested"] and health["login"]["ok"]
+
+
+def test_new_recipient_needs_a_new_test_but_keeps_the_sign_in(app):
+    with patch("service.send_message"):
+        app.send_test()
+    _save(app, recipient="other@example.com")
+    assert app.health()["tested"] is None
+    assert app.health()["login"]["ok"]
 
 
 def test_ensure_respects_a_deliberate_stop(tmp_path, monkeypatch):
