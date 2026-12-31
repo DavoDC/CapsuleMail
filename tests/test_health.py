@@ -1,5 +1,6 @@
 """Delivery health (login without sending), build line and autostart."""
 
+import os
 import smtplib
 import sys
 from datetime import datetime
@@ -89,6 +90,26 @@ def test_refused_password_stops_automatic_sign_ins(app):
     assert FakeSMTP.calls == []
     app.check_login()  # "Check again" is a person asking, so it does try
     assert FakeSMTP.calls
+
+
+def test_password_pasted_into_email_json_is_used(app):
+    app.check_login()
+    path = app.config_path.parent / "email.json"
+    path.write_text('{"provider": "gmail", "email": "c@example.com", "app_password": "ab cd", "recipient": ""}',
+                    encoding="utf-8")
+    later = app.health_path.stat().st_mtime + 5
+    os.utime(path, (later, later))
+    assert app.health()["login"] is None  # the old result was for other details
+    config = app.config()
+    assert config["smtp"]["app_password"] == "abcd"
+    assert config["recipients"]["primary"] == "c@example.com"
+
+
+def test_saving_setup_writes_email_json_only(app):
+    app.config_path.write_text("smtp:\n  app_password: old\npaths:\n  logs_dir: data/logs\n", encoding="utf-8")
+    app.save_settings({"provider": "gmail", "email": "a@example.com", "app_password": "pw"})
+    assert "pw" in (app.config_path.parent / "email.json").read_text(encoding="utf-8")
+    assert "app_password" not in app.config_path.read_text(encoding="utf-8")
 
 
 def test_ensure_respects_a_deliberate_stop(tmp_path, monkeypatch):

@@ -6,6 +6,7 @@ python src/web.py --stop     stop the running app
 python src/web.py --check    exit 0 when it is answering
 python src/web.py --ensure   start it unless it was stopped on purpose (the watchdog)
 python src/web.py --autostart on|off   start at logon and check every 5 minutes
+python src/web.py --test-email   send one test email with the saved details
 """
 
 import argparse
@@ -350,7 +351,16 @@ def main(argv=None) -> int:
     for flag in ("--launch", "--no-browser", "--no-watch", "--stop", "--check", "--ensure"):
         parser.add_argument(flag, action="store_true")
     parser.add_argument("--autostart", choices=("on", "off"))
+    parser.add_argument("--test-email", action="store_true")
     args = parser.parse_args(argv)
+    if args.test_email:
+        try:
+            service.App().send_test()
+        except ValueError as error:
+            print(error)
+            return 1
+        print("test email sent")
+        return 0
     if args.autostart:
         autostart.enable() if args.autostart == "on" else autostart.disable()
         print(f"autostart {args.autostart}")

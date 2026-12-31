@@ -23,7 +23,7 @@ pip install -r config/requirements.txt
 
 Double-click `scripts\run-app.bat` (or run `python src/web.py` on any system) and open <http://localhost:8480/>.
 
-1. On **Setup**, enter your address and an app password, then press **Send test email**.
+1. On **Setup**, enter your address and an app password, then press **Send test email**. Or put them in `config/email.json` (git-ignored): `{"provider": "gmail", "email": "", "app_password": "", "recipient": ""}`.
 2. On **Write**, write a letter, choose 1 month, 6 months, 1 year, 5 years or any date, press **Seal letter**.
 
 **Sent** lists waiting and delivered letters by subject and date. Reading one takes three confirmations, so you do not peek by accident. **Cancel** moves a letter to a `cancelled` folder; nothing is deleted.
@@ -46,7 +46,7 @@ Gmail works with an [app password](https://myaccount.google.com/apppasswords). O
 
 Each letter is a markdown file named `futureme-letter-WRITTEN-SEND-SENDDATE.md`, for example `futureme-letter-2026-05-10-SEND-2031-05-10.md`. You can also drop your own files in the folder; anything with `SEND-YYYY-MM-DD` at the end of its name is picked up. A `Subject:` line sets the email subject. After delivery the file gets a `Status: Delivered` header and a line is added to `data/logs/deliveries.csv`.
 
-The folder is `data/letters` unless `config/config.yaml` says otherwise (see `config/config.example.yaml`). That file holds your app password in plain text and is git-ignored.
+The folder is `data/letters` unless `config/config.yaml` says otherwise (see `config/config.example.yaml`). Your app password lives in `config/email.json`, in plain text and git-ignored.
 
 Without the web page, `python src/main.py` runs the sender alone.
 

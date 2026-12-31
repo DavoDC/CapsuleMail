@@ -25,6 +25,7 @@ class App:
         self.config_path = Path(config_path or self.root / "config" / "config.yaml")
         self.lock = threading.Lock()
         self.health_path = self.root / "data" / "health.json"
+        self.email_path = self.config_path.parent / "email.json"
 
     # settings
 
@@ -34,6 +35,14 @@ class App:
             data = yaml.safe_load(self.config_path.read_text(encoding="utf-8")) or {}
         for key in ("smtp", "recipients", "paths", "scheduling"):
             data.setdefault(key, {})
+        if self.email_path.exists():
+            try:
+                mail = json.loads(self.email_path.read_text(encoding="utf-8-sig"))
+            except ValueError:
+                raise ValueError("config/email.json is not valid JSON.") from None
+            data["smtp"].update(provider=mail.get("provider") or "gmail", email=mail.get("email", "").strip(),
+                                app_password="".join(mail.get("app_password", "").split()))
+            data["recipients"]["primary"] = mail.get("recipient", "").strip() or data["smtp"]["email"]
         for key, default in (("letters_dir", "data/letters"), ("logs_dir", "data/logs")):
             path = Path(data["paths"].get(key) or default)
             data["paths"][key] = str(path if path.is_absolute() else self.root / path)
@@ -67,16 +76,15 @@ class App:
         for address in (email, recipient):
             if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address):
                 raise ValueError("That does not look like an email address.")
-        stored = {}
-        if self.config_path.exists():
+        mail = {"provider": provider, "email": email, "recipient": recipient,
+                "app_password": password or self.config()["smtp"].get("app_password", "")}
+        self.email_path.parent.mkdir(parents=True, exist_ok=True)
+        self.email_path.write_text(json.dumps(mail, indent=2) + "\n", encoding="utf-8")
+        if self.config_path.exists():  # one place for the password
             stored = yaml.safe_load(self.config_path.read_text(encoding="utf-8")) or {}
-        smtp = stored.setdefault("smtp", {})
-        smtp.update(provider=provider, email=email)
-        if password:
-            smtp["app_password"] = password
-        stored.setdefault("recipients", {})["primary"] = recipient
-        self.config_path.parent.mkdir(parents=True, exist_ok=True)
-        self.config_path.write_text(yaml.safe_dump(stored, sort_keys=False), encoding="utf-8")
+            stored.pop("smtp", None)
+            stored.pop("recipients", None)
+            self.config_path.write_text(yaml.safe_dump(stored, sort_keys=False), encoding="utf-8")
         self.health_path.unlink(missing_ok=True)
 
     # letters
@@ -171,6 +179,8 @@ class App:
 
     def _stored(self) -> dict:
         try:
+            if self.email_path.exists() and self.email_path.stat().st_mtime > self.health_path.stat().st_mtime:
+                return {}  # results belong to the old details
             return json.loads(self.health_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
