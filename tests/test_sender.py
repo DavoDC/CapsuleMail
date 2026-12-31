@@ -61,7 +61,7 @@ class TestSendLetterProviderAndRecipients:
 
     def _make_fake_smtp(self, captured):
         class FakeSMTP:
-            def __init__(self, host, port):
+            def __init__(self, host, port, timeout=None):
                 captured["host"] = host
                 captured["port"] = port
             def __enter__(self):
@@ -146,7 +146,7 @@ class TestSendLetterStatusHeaderStrip:
         captured_body = {}
 
         class FakeSMTP:
-            def __init__(self, host, port):
+            def __init__(self, host, port, timeout=None):
                 pass
             def __enter__(self):
                 return self

@@ -1,5 +1,6 @@
-"""Futuremail wrapper - sends a markdown file as an HTML email via SMTP."""
+"""Sends a markdown letter as an HTML email via SMTP."""
 
+import re
 import smtplib
 import ssl
 from email.mime.multipart import MIMEMultipart
@@ -21,9 +22,22 @@ def _md_to_html(text: str) -> str:
 def _subject_from_file(filepath: str) -> str:
     name = Path(filepath).stem
     # Strip SEND-DATE suffix for a cleaner subject line
-    import re
     name = re.sub(r"-SEND-\d{4}-\d{2}-\d{2}$", "", name)
     return name.replace("-", " ").title()
+
+
+def parse_letter(text: str, filepath: str) -> tuple[str, str]:
+    """Return (subject, body). A 'Subject:' line wins over the file name."""
+    lines = text.splitlines()
+    if lines and lines[0].startswith("Status:"):
+        lines = lines[1:]
+    for index, line in enumerate(lines[:20]):
+        match = re.fullmatch(r"(?:\*\*)?Subject:\s*(.+?)(?:\*\*)?", line.strip())
+        if match:
+            if index == 0:
+                lines = lines[1:]
+            return match.group(1).strip(), "\n".join(lines).strip()
+    return _subject_from_file(filepath), "\n".join(lines).strip()
 
 
 def send_letter(filepath: str, config: dict) -> None:
@@ -32,15 +46,12 @@ def send_letter(filepath: str, config: dict) -> None:
     Raises on any SMTP or IO error - caller handles retry logic.
     """
     with open(filepath, "r", encoding="utf-8") as f:
-        body_md = f.read()
+        subject, body_md = parse_letter(f.read(), filepath)
+    send_message(subject, body_md, config)
 
-    # Strip any Status: header line before sending
-    lines = body_md.splitlines()
-    if lines and lines[0].startswith("Status:"):
-        body_md = "\n".join(lines[1:]).lstrip()
 
+def send_message(subject: str, body_md: str, config: dict) -> None:
     html_body = _md_to_html(body_md)
-    subject = _subject_from_file(filepath)
 
     smtp_cfg = config["smtp"]
     provider = smtp_cfg.get("provider", "outlook")
@@ -59,7 +70,7 @@ def send_letter(filepath: str, config: dict) -> None:
     msg.attach(MIMEText(html_body, "html"))
 
     context = ssl.create_default_context()
-    with smtplib.SMTP(host_cfg["host"], host_cfg["port"]) as server:
+    with smtplib.SMTP(host_cfg["host"], host_cfg["port"], timeout=30) as server:
         server.ehlo()
         server.starttls(context=context)
         server.login(sender_email, app_password)

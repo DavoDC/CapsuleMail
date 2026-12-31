@@ -247,16 +247,14 @@ class TestPoll:
         config = self._config(tmp_path)
         letters = [str(tmp_path / f"letter{i}.md") for i in range(2)]
 
-        call_count = {"n": 0}
-
         def fail_first(path, cfg):
-            call_count["n"] += 1
-            if call_count["n"] == 1:
-                raise Exception("first fails")
+            if path == letters[0]:
+                raise Exception("first letter always fails")
 
         with (
             patch("main.get_pending_letters", return_value=letters),
             patch("main.send_letter", side_effect=fail_first),
+            patch("main.time.sleep"),
             patch("main.mark_delivered") as mock_mark,
             patch("main.log_delivery") as mock_log,
         ):
