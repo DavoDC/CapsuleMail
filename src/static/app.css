@@ -35,6 +35,8 @@ dialog.lock { color: var(--text); width: min(480px, calc(100% - 32px)); }
 form { display: flex; flex-direction: column; gap: 10px; }
 input, textarea, select, button { font: inherit; color: inherit; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); padding: 9px 12px; min-height: 44px; }
 textarea { resize: vertical; min-height: 180px; font-family: Georgia, serif; font-size: 1.05rem; }
+#subject { font-weight: 700; font-size: 1.15rem; }
+#body { field-sizing: content; min-height: 18rem; overflow: hidden; resize: none; line-height: 1.6; }
 button { cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: default; }
