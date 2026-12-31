@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CapsuleMail</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+  <header><h1><img src="/favicon.svg" alt="" width="28" height="28">CapsuleMail</h1><p>Write to your future self.</p></header>
+  <div id="banner" class="banner" role="alert" hidden data-testid="banner"></div>
+
+  <form id="write" class="card" data-testid="write">
+    <label class="sr" for="subject">Subject</label>
+    <input id="subject" placeholder="Subject" maxlength="150" required autocomplete="off">
+    <label class="sr" for="body">Letter</label>
+    <textarea id="body" rows="9" placeholder="Dear future me," required></textarea>
+    <div class="when" role="group" aria-label="Deliver in">
+      <button type="button" data-months="1">1 month</button>
+      <button type="button" data-months="6">6 months</button>
+      <button type="button" data-months="12" aria-pressed="true">1 year</button>
+      <button type="button" data-months="60">5 years</button>
+      <input type="date" id="date" aria-label="Delivery date" required>
+    </div>
+    <button class="primary" id="send" data-testid="schedule">Seal letter</button>
+  </form>
+
+  <section aria-labelledby="waiting-title">
+    <h2 id="waiting-title">Waiting</h2>
+    <ul id="waiting" data-testid="waiting"></ul>
+  </section>
+  <section id="sent-section" aria-labelledby="sent-title" hidden>
+    <h2 id="sent-title">Delivered</h2>
+    <ul id="sent" data-testid="sent"></ul>
+  </section>
+
+  <details id="settings" class="card" data-testid="settings">
+    <summary>Email settings</summary>
+    <form id="settings-form">
+      <label for="provider">Service</label>
+      <select id="provider"><option value="gmail">Gmail</option><option value="outlook">Outlook</option></select>
+      <label for="email">Send from</label>
+      <input id="email" type="email" required autocomplete="email">
+      <label for="password">App password</label>
+      <input id="password" type="password" autocomplete="new-password">
+      <p class="hint">Gmail: create one under Google Account, Security, App passwords. Outlook.com may refuse app passwords.</p>
+      <label for="recipient">Deliver to (blank: same address)</label>
+      <input id="recipient" type="email">
+      <div class="row"><button class="primary">Save</button><button type="button" id="test">Send test email</button></div>
+      <p class="hint" id="folder"></p>
+    </form>
+  </details>
+
+  <footer><span id="build"></span></footer>
+</main>
+<div id="toast" role="status" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

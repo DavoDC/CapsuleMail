@@ -2,116 +2,53 @@
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/davodc)
 
-Never manually copy-paste a letter into emailfuture.com again. CapsuleMail is a local daemon that watches a folder of markdown files and sends them as beautifully rendered HTML emails on their scheduled date - no SaaS dependency, no paid tier, no 1-year hard limit.
+Write a letter to your future self, pick when it should arrive, and forget about it. CapsuleMail is a small local web app that emails it to you on that day. No SaaS account, no paid tier, no delay limit.
 
-Write a letter, drop it in your folder with a send date in the filename, and forget about it. CapsuleMail handles the rest.
+*Inspired by D-Mail from Steins;Gate.*
 
-```
-futureme-letter-2026-05-10-SEND-2031-05-10.md  ->  delivered 2031-05-10 at 09:00
-```
-
----
-
-## Why CapsuleMail?
-
-Existing services fall short:
+## Why
 
 | Service | Problem |
 |---------|---------|
 | futureme.org | Now paid-only |
-| emailfuture.com | Manual confirmation click required every time; dated UX |
-| later.io | Free tier capped at 1-year max delay |
-| Boomerang | Only delays existing drafts, no standalone scheduling |
+| emailfuture.com | Manual confirmation click every time; dated UX |
+| later.io | Free tier capped at 1 year |
+| Boomerang | Only delays drafts, no standalone scheduling |
 
-CapsuleMail eliminates all of these: local storage, no account required, no delay limits, no subscriptions.
-
-*Inspired by D-Mail from Steins;Gate.*
-
----
-
-## Use cases
-
-- Future-me letters (1 month, 1 year, 5 years out)
-- Birthday and anniversary reminders to yourself
-- Motivational notes timed to stressful future milestones
-- Scheduled check-ins ("how did that project go?")
-- Anything you want your future self to receive
-
----
-
-## Install
+## Start
 
 ```bash
 pip install -r config/requirements.txt
 ```
 
-Copy the config template and fill in your email credentials:
+Double-click `scripts\run-app.bat` (or run `python src/web.py` on any system) and open <http://localhost:8480/>.
+
+1. Open **Email settings**, enter your address and an app password, press **Send test email**.
+2. Write a letter, choose 1 month, 6 months, 1 year, 5 years or any date, press **Seal letter**.
+
+Waiting letters show only their subject and date until you press **Read**. **Cancel** moves a letter to a `cancelled` folder; nothing is deleted.
+
+**Letters are only delivered while CapsuleMail is running.** It checks every hour, and sends anything overdue as soon as it starts. To start it when you log in, put a shortcut to `scripts\run-app.bat --no-browser` in the Windows startup folder (`Win+R`, `shell:startup`).
+
+The tray icon opens the page or quits the app. It is local only: the server listens on this computer and nowhere else.
+
+## Email accounts
+
+Gmail works with an [app password](https://myaccount.google.com/apppasswords). Outlook.com has been turning password sign-in off for mail programs, so it may refuse one.
+
+## Your letters are files
+
+Each letter is a markdown file named `futureme-letter-WRITTEN-SEND-SENDDATE.md`, for example `futureme-letter-2026-05-10-SEND-2031-05-10.md`. You can also drop your own files in the folder; anything with `SEND-YYYY-MM-DD` at the end of its name is picked up. A `Subject:` line sets the email subject. After delivery the file gets a `Status: Delivered` header and a line is added to `data/logs/deliveries.csv`.
+
+The folder is `data/letters` unless `config/config.yaml` says otherwise (see `config/config.example.yaml`). That file holds your app password in plain text and is git-ignored.
+
+Without the web page, `python src/main.py` runs the sender alone.
+
+## Check
 
 ```bash
-cp config/config.example.yaml config/config.yaml
-# edit config/config.yaml with your SMTP settings
+python scripts/verify.py
 ```
-
----
-
-## Usage
-
-**1. Write a letter** as a markdown file. Name it with the send date:
-
-```
-futureme-letter-2026-05-10-SEND-2027-05-10.md
-```
-
-Put it in the `letters_dir` folder you configured.
-
-**2. Run the daemon:**
-
-```bash
-python src/main.py
-```
-
-CapsuleMail polls hourly. When the send date arrives, it converts your markdown to HTML and delivers it via your configured SMTP provider. The file gets a `Status: Delivered` header and a log entry is written to `data/logs/deliveries.csv`.
-
-**3. Auto-start on login (optional):**
-
-Create a shortcut to `scripts/start-capsulemail.bat` in your Windows startup folder (`Win+R` -> `shell:startup`). No registry, no Task Scheduler - just a shortcut.
-
----
-
-## Configuration
-
-See `config/config.example.yaml` for all options. Key settings:
-
-```yaml
-smtp:
-  provider: outlook
-  email: your.email@outlook.com
-  app_password: "xxxx xxxx xxxx xxxx"
-
-scheduling:
-  send_time: "09:00"
-  timezone: "Australia/Perth"
-
-paths:
-  letters_dir: "/path/to/your/scheduled/emails"
-```
-
-`config/config.yaml` is git-ignored - your credentials never leave your machine.
-
----
-
-## Filename convention
-
-```
-futureme-letter-WRITTEN-DATE-SEND-SENDDATE.md
-```
-
-- `WRITTEN-DATE` - when you wrote it (YYYY-MM-DD)
-- `SEND-SENDDATE` - when to deliver it (YYYY-MM-DD)
-
-Any `.md` file without the `SEND-` pattern is ignored.
-
----
 
 ## License
 

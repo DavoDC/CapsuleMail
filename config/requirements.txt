@@ -1,3 +1,5 @@
 markdown
 pyyaml
 schedule
+pystray
+pillow
