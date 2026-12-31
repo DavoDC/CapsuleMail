@@ -12,6 +12,7 @@
   <header><h1><img src="/favicon.svg" alt="" width="28" height="28">CapsuleMail</h1></header>
   <nav role="tablist" aria-label="Sections">
     <button role="tab" id="nav-write" aria-controls="tab-write" data-testid="nav-write">Write</button>
+    <button role="tab" id="nav-questions" aria-controls="tab-questions" data-testid="nav-questions">Questions</button>
     <button role="tab" id="nav-sent" aria-controls="tab-sent" data-testid="nav-sent">Sent</button>
     <button role="tab" id="nav-setup" aria-controls="tab-setup" data-testid="nav-setup">Setup</button>
   </nav>
@@ -31,6 +32,19 @@
         <input type="date" id="date" aria-label="Delivery date" required>
       </div>
       <button class="primary" id="send" data-testid="schedule">Seal letter</button>
+    </form>
+  </section>
+
+  <section id="tab-questions" role="tabpanel" aria-labelledby="nav-questions" data-testid="tab-questions" hidden>
+    <div class="sticky">
+      <button type="button" class="primary" id="draft-save" data-testid="draft-save">Save</button>
+      <p class="hint" id="draft-status" role="status" data-testid="draft-status">Answers save as you type.</p>
+    </div>
+    <form id="draft-form" class="card" data-testid="draft-form">
+      <h2 id="draft-title"></h2>
+      <div id="draft-intro" class="hint"></div>
+      <div id="draft-questions"></div>
+      <div id="draft-extra"></div>
     </form>
   </section>
 

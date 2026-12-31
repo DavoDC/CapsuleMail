@@ -20,7 +20,7 @@ No need to open the page:
 3. Save the body to a temporary file outside the repo, run `python src/cli.py add --subject "..." --date YYYY-MM-DD --body-file <file> --json`, then delete the file.
 4. Confirm with `python src/cli.py list` and `python src/web.py --check` (letters are only delivered while the app runs; `--launch` starts it).
 
-Personal prompts for a letter go in `data/questions.md` (git-ignored; `src/questions.md` is the generic default). The user's answers are read with `python src/cli.py draft` (`--json` works too). Queue with `add --clear-draft` only after the user's explicit yes; otherwise the draft stays. `draft --clear` moves it aside to `data/draft.cleared.json`.
+Personal prompts for a letter go in `data/questions.md` (git-ignored; `src/questions.md` is the generic default). The user answers them in the Questions tab, which autosaves to `data/draft.json`. Read the answers with `python src/cli.py draft` (`--json` works too). Queue with `add --clear-draft` only after the user's explicit yes; otherwise the draft stays. `draft --clear` moves it aside to `data/draft.cleared.json`.
 
 `cancel <id>` moves a letter to `cancelled/`. `send-now --yes` emails immediately: only when the user asks for that send and says yes to it, every time. Never change the recipient. Existing letters are sealed surprises: do not open the files.
 

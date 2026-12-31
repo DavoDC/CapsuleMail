@@ -157,7 +157,7 @@ const QUESTIONS = [
   ["You wrote it to be surprised. Still want to look?", "Break the second seal"],
   ["Last one. Reading now spoils it for good.", "Break the last seal"],
 ];
-const TABS = ["write", "sent", "setup"];
+const TABS = ["write", "questions", "sent", "setup"];
 let broken = 0;
 let unseal = null;
 
@@ -181,6 +181,7 @@ function show(name) {
   }
   // Leaving Sent reseals whatever was read.
   if (tab !== "sent" && data) render();
+  if (tab === "questions") loadDraft();
   history.replaceState(null, "", `${location.pathname}${location.search}#${tab}`);
 }
 
@@ -250,6 +251,86 @@ $("write").onsubmit = (event) => {
 $("check").onclick = () => act($("check"), () => post("/api/check", {}), "Checked. Nothing was sent.");
 $("test").onclick = () => act($("test"), () => post("/api/test", {}), "Test email sent. Check your inbox.");
 
+// Questions tab: one textarea per question. The page never rewrites a box that has unsaved typing.
+const draft = { dirty: false, saving: false, timer: null };
+const SAVE_DELAY = 1000;
+
+function setDraftStatus(text, bad) {
+  $("draft-status").textContent = text;
+  $("draft-status").className = bad ? "banner" : "hint";
+}
+
+let boxes = 0;
+function draftBox(heading, prompt, answer) {
+  const box = el("div", "draft-box");
+  const label = el("label", "", heading);
+  const area = el("textarea");
+  area.id = `draft-answer-${boxes += 1}`;
+  label.htmlFor = area.id;
+  area.dataset.heading = heading;
+  area.value = answer;
+  area.rows = 6;
+  area.addEventListener("input", onDraftInput);
+  box.append(label, el("p", "hint", prompt), area);
+  return box;
+}
+
+function renderDraft(form) {
+  $("draft-title").textContent = form.title;
+  $("draft-intro").replaceChildren(...form.intro.split("\n").filter(Boolean).map((line) => el("p", "", line)));
+  $("draft-questions").replaceChildren(...form.questions.map((q) => draftBox(q.heading, q.prompt, q.answer)));
+  const kept = form.extra.map((x) => draftBox(x.heading, "No longer one of your questions. Kept, not lost.", x.answer));
+  $("draft-extra").replaceChildren(...kept);
+}
+
+async function loadDraft() {
+  if (draft.dirty || draft.saving) return;  // never overwrite what the user is typing
+  try {
+    const response = await fetch("/api/draft", { cache: "no-store" });
+    const form = await response.json();
+    if (!response.ok) throw new Error(form.error);
+    if (draft.dirty || draft.saving) return;
+    renderDraft(form);
+    setDraftStatus("Answers save as you type.");
+  } catch (error) {
+    setDraftStatus(`Could not load your answers: ${error.message}`, true);
+  }
+}
+
+function onDraftInput() {
+  draft.dirty = true;
+  setDraftStatus("Changes not saved yet.");
+  clearTimeout(draft.timer);
+  draft.timer = setTimeout(saveDraft, SAVE_DELAY);
+}
+
+async function saveDraft() {
+  clearTimeout(draft.timer);
+  if (fixture) { setDraftStatus("Demo data: nothing is saved.", true); return; }
+  const answers = {};
+  for (const area of document.querySelectorAll("#tab-questions textarea")) answers[area.dataset.heading] = area.value;
+  draft.dirty = false;
+  draft.saving = true;
+  setDraftStatus("Saving...");
+  try {
+    await post("/api/draft", { answers });
+    setDraftStatus(`Saved ${new Date().toTimeString().slice(0, 8)}`);
+  } catch (error) {
+    draft.dirty = true;
+    setDraftStatus(`Not saved: ${error.message}`, true);
+  } finally {
+    draft.saving = false;
+  }
+}
+
+$("draft-save").onclick = saveDraft;
+addEventListener("keydown", (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s" && !$("tab-questions").hidden) {
+    event.preventDefault();
+    saveDraft();
+  }
+});
+
 window.onerror = (message, source, line) => {
   console.error("[app-error]", message);
   banner(`Page error: ${message}`);
@@ -259,14 +340,14 @@ window.onerror = (message, source, line) => {
 window.__debug = {
   state: () => data,
   tab: show,
-  help: () => "state(), tab('write'|'sent'|'setup'); URL: ?fixture=full|empty|setup, #write|#sent|#setup",
+  help: () => "state(), tab('write'|'questions'|'sent'|'setup'); URL: ?fixture=full|empty|setup, #write|#questions|#sent|#setup",
 };
 
 // Demo data only: #sealing shows Sent with the seal question open, for screenshots.
 if (fixture && location.hash === "#sealing") { show("sent"); askSeals(() => {}); }
 else show(location.hash.slice(1));
 fetch("/api/build").then((r) => r.json()).then((b) => { $("build").textContent = b.line; });
-refresh().then(() => {
+Promise.all([refresh(), loadDraft()]).then(() => {
   document.body.dataset.overflow = String(document.documentElement.scrollWidth > innerWidth);
   document.body.dataset.ready = "1";
 });

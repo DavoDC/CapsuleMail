@@ -53,7 +53,7 @@ Add `--json` for machine-readable output.
 
 ## Questions and drafts
 
-`src/questions.md` holds generic prompts, one `## Heading` each with a line under it. To use your own prompts, copy it to `data/questions.md` (git-ignored); that file is used instead. Answers are saved in `data/draft.json`, keyed by heading, so editing the prompts never moves an answer to a different question. Answers whose heading was removed are kept.
+The **Questions** tab, next to **Write**, has one box per prompt. Answers save as you type, or straight away with **Save** or Ctrl+S, and the **Write** tab is unchanged. `src/questions.md` holds generic prompts, one `## Heading` each with a line under it. To use your own prompts, copy it to `data/questions.md` (git-ignored); that file is used instead. Answers are saved in `data/draft.json`, keyed by heading, so editing the prompts never moves an answer to a different question. Answers whose heading was removed are kept in the tab under their old heading.
 
 ```bash
 python src/cli.py draft                 # print the saved answers as "## Heading" + text

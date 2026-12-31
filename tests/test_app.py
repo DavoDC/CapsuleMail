@@ -231,6 +231,27 @@ class TestDraftServer:
         assert status == 400 and json.loads(body)["error"]
 
 
+class TestQuestionsPage:
+    """The Questions tab sits beside Write, which stays as it was; the page never builds HTML from data."""
+
+    HTML = (web.STATIC / "index.html").read_text(encoding="utf-8")
+    JS = (web.STATIC / "app.js").read_text(encoding="utf-8")
+
+    def test_questions_tab_sits_after_write(self):
+        assert self.HTML.index('id="nav-write"') < self.HTML.index('id="nav-questions"') < self.HTML.index('id="nav-sent"')
+        assert 'id="tab-questions"' in self.HTML
+
+    def test_write_tab_is_unchanged_in_name_and_form(self):
+        assert '>Write</button>' in self.HTML and 'id="write"' in self.HTML
+
+    def test_save_button_is_in_a_sticky_bar_above_the_form(self):
+        assert self.HTML.index('id="draft-save"') < self.HTML.index('id="draft-form"')
+        assert 'class="sticky"' in self.HTML
+
+    def test_page_never_writes_data_as_html(self):
+        assert "innerHTML" not in self.JS and "insertAdjacentHTML" not in self.JS and "outerHTML" not in self.JS
+
+
 class TestParseLetter:
     def test_subject_line_wins_and_leaves_the_body(self):
         assert parse_letter("Subject: Hi\n\nBody", "a-SEND-2030-01-01.md") == ("Hi", "Body")

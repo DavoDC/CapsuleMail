@@ -53,6 +53,9 @@ li { background: var(--card); border: 1px solid var(--line); border-radius: 12px
 li pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 1rem/1.6 Georgia, serif; border-top: 1px solid var(--line); margin: 12px 0 0; padding-top: 12px; }
 li.empty { color: var(--muted); border-style: dashed; background: none; }
 .hint { font-size: .875rem; margin: 0; overflow-wrap: anywhere; }
+.sticky { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; background: var(--bg); padding: 8px 0; }
+.draft-box { display: flex; flex-direction: column; gap: 4px; }
+.draft-box label { font-weight: 600; overflow-wrap: anywhere; }
 #summary { margin-bottom: 16px; }
 .banner { border: 1px solid var(--bad); color: var(--bad); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; overflow-wrap: anywhere; }
 #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--text); color: var(--bg); border-radius: 10px; padding: 10px 16px; width: max-content; max-width: calc(100% - 32px); }
