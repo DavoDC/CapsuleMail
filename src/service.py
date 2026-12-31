@@ -1,15 +1,19 @@
 """What the web app can do: list, write and cancel letters, settings, sending."""
 
+import json
 import re
+import smtplib
 import threading
+import time
 from datetime import date, datetime
 from pathlib import Path
 
 import yaml
 
+import autostart
 import main as daemon
 from scheduler import parse_send_date
-from sender import parse_letter, send_message
+from sender import check_login, parse_letter, send_message
 
 ROOT = Path(__file__).parent.parent
 PROVIDERS = ("gmail", "outlook")
@@ -20,7 +24,7 @@ class App:
         self.root = Path(root)
         self.config_path = Path(config_path or self.root / "config" / "config.yaml")
         self.lock = threading.Lock()
-        self.last_error = ""
+        self.health_path = self.root / "data" / "health.json"
 
     # settings
 
@@ -73,7 +77,7 @@ class App:
         stored.setdefault("recipients", {})["primary"] = recipient
         self.config_path.parent.mkdir(parents=True, exist_ok=True)
         self.config_path.write_text(yaml.safe_dump(stored, sort_keys=False), encoding="utf-8")
-        self.last_error = ""
+        self.health_path.unlink(missing_ok=True)
 
     # letters
 
@@ -156,6 +160,41 @@ class App:
             send_message("CapsuleMail test", "It works. Your future letters will arrive like this.", config)
         except Exception as error:
             raise ValueError(f"Sending failed: {error}") from None
+        now = time.time()
+        self._remember(tested=now, login={"ok": True, "at": now, "error": ""})
+
+    # health
+
+    def _stored(self) -> dict:
+        try:
+            return json.loads(self.health_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _remember(self, **values) -> None:
+        self.health_path.parent.mkdir(parents=True, exist_ok=True)
+        self.health_path.write_text(json.dumps({**self._stored(), **values}), encoding="utf-8")
+
+    def check_login(self, max_age: float = 0) -> None:
+        """Prove the server accepts the password, without sending anything."""
+        if not self.settings()["ready"]:
+            return
+        last = self._stored().get("login")
+        if last and last["ok"] and time.time() - last["at"] < max_age:
+            return
+        error = ""
+        try:
+            check_login(self.config())
+        except smtplib.SMTPAuthenticationError:
+            error = "The server refused the app password."
+        except (OSError, smtplib.SMTPException) as problem:
+            error = f"Could not reach the mail server: {problem}"
+        self._remember(login={"ok": not error, "at": time.time(), "error": error})
+
+    def health(self) -> dict:
+        stored = self._stored()
+        return {"login": stored.get("login"), "tested": stored.get("tested"),
+                "autostart": autostart.enabled(), "folder": self.letters_dir().is_dir()}
 
     def last_failure(self) -> str:
         """The newest delivery log line if it was a failure, else empty."""

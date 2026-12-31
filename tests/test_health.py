@@ -1,0 +1,100 @@
+"""Delivery health (login without sending), build line and autostart."""
+
+import smtplib
+import sys
+from datetime import datetime
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
+import autostart
+import service
+import web
+
+
+class FakeSMTP:
+    calls = []
+    password_ok = True
+
+    def __init__(self, host, port, timeout=None):
+        FakeSMTP.calls = [("connect", host)]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        pass
+
+    def ehlo(self):
+        pass
+
+    def starttls(self, context=None):
+        pass
+
+    def login(self, user, password):
+        if not FakeSMTP.password_ok:
+            raise smtplib.SMTPAuthenticationError(535, b"bad")
+        FakeSMTP.calls.append(("login", user))
+
+    def sendmail(self, *args):
+        raise AssertionError("a health check must never send")
+
+
+@pytest.fixture
+def app(tmp_path):
+    app = service.App(config_path=tmp_path / "config.yaml", root=tmp_path)
+    app.save_settings({"provider": "gmail", "email": "a@example.com", "app_password": "pw"})
+    FakeSMTP.password_ok = True
+    with patch("sender.smtplib.SMTP", FakeSMTP):
+        yield app
+
+
+def test_check_logs_in_without_sending(app):
+    app.check_login()
+    assert FakeSMTP.calls == [("connect", "smtp.gmail.com"), ("login", "a@example.com")]
+    assert app.health()["login"]["ok"] is True
+
+
+def test_refused_password_is_recorded(app):
+    FakeSMTP.password_ok = False
+    app.check_login()
+    login = app.health()["login"]
+    assert login["ok"] is False and "password" in login["error"]
+
+
+def test_new_address_forgets_the_old_result(app):
+    app.check_login()
+    app.save_settings({"provider": "gmail", "email": "b@example.com"})
+    assert app.health()["login"] is None
+
+
+def test_recent_result_is_not_repeated(app):
+    app.check_login()
+    FakeSMTP.calls = []
+    app.check_login(max_age=3600)
+    assert FakeSMTP.calls == []
+
+
+def test_ensure_respects_a_deliberate_stop(tmp_path, monkeypatch):
+    monkeypatch.setattr(web, "STOPPED", tmp_path / "stopped")
+    started = []
+    monkeypatch.setattr(web, "running", lambda: False)
+    monkeypatch.setattr(web, "launch", lambda open_page: started.append(open_page) or 0)
+    web.ensure()
+    web.mark_stopped()
+    web.ensure()
+    assert started == [False]
+
+
+@pytest.mark.parametrize("flag", ["--ensure", "--launch --no-browser"])
+def test_autostart_commands_never_open_a_console(flag):
+    command = autostart.command(flag)
+    assert "pythonw" in command and command.endswith(flag)
+
+
+def test_build_line_today_and_older():
+    now = datetime(2026, 12, 31, 18, 0)
+    assert web.stamp("abc", datetime(2026, 12, 31, 17, 6), now) == "abc 5:06pm"
+    assert web.stamp("abc+dirty", datetime(2026, 1, 2, 9, 0), now) == "abc+dirty 02/01/2026 9:00am"

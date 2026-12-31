@@ -19,7 +19,8 @@ import service
 import web
 
 OUT = ROOT / "data" / "captures"
-STATES = ("full", "empty", "setup")
+STATES = {"write": ("full", "write"), "locked": ("full", "sent"), "unsealed": ("full", "unsealed"),
+          "setup": ("setup", "setup"), "healthy": ("full", "setup"), "empty": ("empty", "write")}
 SIZES = {"desktop": "1200,1500", "phone": "500,1600"}
 
 
@@ -61,8 +62,8 @@ def capture() -> list[str]:
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{httpd.server_address[1]}/"
         try:
-            for state in STATES:
-                url = f"{base}?fixture={state}" + ("#settings" if state == "setup" else "")
+            for state, (data, tab) in STATES.items():
+                url = f"{base}?fixture={data}#{tab}"
                 for size, window in SIZES.items():
                     name = f"{state}-{size}"
                     shot = OUT / f"{name}.png"

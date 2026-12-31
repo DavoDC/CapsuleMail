@@ -23,14 +23,20 @@ pip install -r config/requirements.txt
 
 Double-click `scripts\run-app.bat` (or run `python src/web.py` on any system) and open <http://localhost:8480/>.
 
-1. Open **Email settings**, enter your address and an app password, press **Send test email**.
-2. Write a letter, choose 1 month, 6 months, 1 year, 5 years or any date, press **Seal letter**.
+1. On **Setup**, enter your address and an app password, then press **Send test email**.
+2. On **Write**, write a letter, choose 1 month, 6 months, 1 year, 5 years or any date, press **Seal letter**.
 
-Waiting letters show only their subject and date until you press **Read**. **Cancel** moves a letter to a `cancelled` folder; nothing is deleted.
+**Sent** holds waiting and delivered letters. It opens only after three confirmations, so you do not peek by accident. **Cancel** moves a letter to a `cancelled` folder; nothing is deleted.
 
-**Letters are only delivered while CapsuleMail is running.** It checks every hour, and sends anything overdue as soon as it starts. To start it when you log in, put a shortcut to `scripts\run-app.bat --no-browser` in the Windows startup folder (`Win+R`, `shell:startup`).
+**Setup** shows whether delivery will work. **Check again** signs in to your mail server without sending anything, and the app does the same once a day.
 
-The tray icon opens the page or quits the app. It is local only: the server listens on this computer and nowhere else.
+**Letters are only delivered while CapsuleMail is running.** It checks every hour, and sends anything overdue as soon as it starts. On Windows, this starts it at logon and restarts it within 5 minutes if it dies:
+
+```bash
+python src/web.py --autostart on
+```
+
+**Quit** in the tray menu, or `python src/web.py --stop`, keeps it stopped until you start it again. It is local only: the server listens on this computer and nowhere else.
 
 ## Email accounts
 

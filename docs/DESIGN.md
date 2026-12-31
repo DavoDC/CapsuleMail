@@ -2,14 +2,15 @@
 
 ## Principles
 
-- One page, one job: write a letter, pick when, seal it. Settings stay folded away until needed.
-- Nothing spoils itself: a waiting letter shows its subject and date; the text appears only on "Read".
+- Three tabs: Write (the job), Sent (waiting and delivered letters), Setup (health and email settings). A red dot on Setup means something there needs doing.
+- Nothing spoils itself: Write shows only how many letters are waiting and the next date. Sent opens after three confirmations, each breaking one wax seal, and reseals when you leave. This is friction against peeking, not security.
+- Delivery is proven without sending: the app connects and signs in daily, on save and on "Check again".
 - Nothing is deleted: "Cancel" moves the file to `cancelled/` inside the letters folder.
 - The page says when delivery will not work (not set up, last send failed, app not answering).
 
 ## Visual system
 
-Dark only, warm. Tokens are the custom properties at the top of `src/static/app.css`; no other colours in the rules. The accent marks the one primary action and the chosen delivery time. Controls are at least 44px tall, text at least 12px, serif for the letter itself. No external fonts, scripts or images.
+Dark only, warm. Tokens are the custom properties at the top of `src/static/app.css`; no other colours in the rules. The accent marks the one primary action and the chosen delivery time. Controls are at least 44px tall, text at least 14px, serif for the letter itself. No external fonts, scripts or images.
 
 ## Icon
 
@@ -17,4 +18,4 @@ An envelope on the accent tile, on a 16px grid: `src/static/favicon.svg`, drawn 
 
 ## Checking it
 
-`python scripts/verify.py` runs the tests, then headless Chrome over `?fixture=full`, `empty` and `setup` at desktop and narrow widths, failing on sideways scroll or a page error. Screenshots go to `data/captures/`. In the browser console, `window.__debug.help()` lists the handles.
+`python scripts/verify.py` runs the tests, then headless Chrome over every tab (including locked and unsealed Sent) with demo data at desktop and narrow widths, failing on sideways scroll or a page error. Screenshots go to `data/captures/`. In the browser console, `window.__debug.help()` lists the handles.

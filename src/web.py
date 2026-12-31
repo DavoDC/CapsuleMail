@@ -4,6 +4,8 @@ python src/web.py            serve (and send due letters while running)
 python src/web.py --launch   start it in the background and open the page
 python src/web.py --stop     stop the running app
 python src/web.py --check    exit 0 when it is answering
+python src/web.py --ensure   start it unless it was stopped on purpose (the watchdog)
+python src/web.py --autostart on|off   start at logon and check every 5 minutes
 """
 
 import argparse
@@ -24,9 +26,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+import autostart
 import service
 
 PORT = 8480
+STOPPED = service.ROOT / "data" / "stopped"
 SRC = Path(__file__).parent
 STATIC = SRC / "static"
 LOGS = service.ROOT / "data" / "logs"
@@ -38,14 +42,27 @@ BOOT_ID = secrets.token_hex(4)
 log = logging.getLogger("capsulemail")
 
 
+def stamp(sha: str, when: datetime, now: datetime) -> str:
+    """"<sha> <h:mmam/pm>", with the date first when it is not today."""
+    day = "" if when.date() == now.date() else f"{when:%d/%m/%Y} "
+    return f"{sha} {day}{when.hour % 12 or 12}:{when:%M}{'am' if when.hour < 12 else 'pm'}"
+
+
+def _git(*args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=service.ROOT, capture_output=True, text=True, timeout=5,
+        creationflags=autostart.NO_WINDOW,
+    ).stdout.strip()
+
+
 def build_line() -> str:
     try:
-        return subprocess.run(
-            ["git", "log", "-1", "--format=%h %cd", "--date=format:%d/%m/%Y"], cwd=service.ROOT,
-            capture_output=True, text=True, timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        ).stdout.strip() or "unknown"
-    except (OSError, subprocess.SubprocessError):
+        sha, committed = _git("log", "-1", "--format=%h %ct").split()
+        if _git("status", "--porcelain", "--untracked-files=no"):
+            sha += "+dirty"
+    except (OSError, ValueError, subprocess.SubprocessError):
         return "unknown"
+    return stamp(sha, datetime.fromtimestamp(int(committed)), datetime.now())
 
 
 def fixture(name: str) -> dict:
@@ -63,14 +80,18 @@ def fixture(name: str) -> dict:
                 "has_password": True, "ready": True, "letters_dir": "data/letters"}
     if name == "setup":
         settings.update(email="", recipient="", has_password=False, ready=False)
-    return {"letters": letters, "settings": settings, "failure": "", "fixture": name}
+    ok = name != "setup"
+    health = {"login": {"ok": True, "at": time.time(), "error": ""} if ok else None,
+              "tested": time.time() if ok else None, "autostart": ok, "folder": True}
+    return {"letters": letters, "settings": settings, "health": health, "failure": "", "fixture": name}
 
 
 def state(app: service.App, token: str, name: str = "") -> dict:
     if name:
         data = fixture(name)
     else:
-        data = {"letters": app.letters(), "settings": app.settings(), "failure": app.last_failure(), "fixture": ""}
+        data = {"letters": app.letters(), "settings": app.settings(), "health": app.health(),
+                "failure": app.last_failure(), "fixture": ""}
     return {"schema_version": 1, "generated_at": datetime.now().isoformat(timespec="seconds"),
             "boot_id": BOOT_ID, "token": token, **data}
 
@@ -149,7 +170,9 @@ def make_server(app: service.App, port: int) -> ThreadingHTTPServer:
                     app.cancel_letter(body.get("id", ""))
                 elif path == "/api/settings":
                     app.save_settings(body)
-                    threading.Thread(target=app.send_due, daemon=True).start()
+                    threading.Thread(target=lambda: (app.check_login(), app.send_due()), daemon=True).start()
+                elif path == "/api/check":
+                    app.check_login()
                 elif path == "/api/test":
                     app.send_test()
                 elif path == "/__log":
@@ -244,6 +267,7 @@ def watch_and_restart(httpd, before_exit) -> None:
 def send_loop(app, halt) -> None:
     while not halt.is_set():
         try:
+            app.check_login(max_age=23 * 3600)
             app.send_due()
         except Exception:  # noqa: BLE001 - the sender must outlive one bad letter or config
             log.exception("sending failed")
@@ -267,11 +291,16 @@ def serve(args) -> int:
         return 1
     httpd.restart = False
     httpd.allow_quit = True
+    STOPPED.unlink(missing_ok=True)
+
+    def quit_app():
+        mark_stopped()
+        httpd.shutdown()
     serve_v6(httpd)
     halt = threading.Event()
     threading.Thread(target=send_loop, args=(app, halt), daemon=True).start()
     import tray
-    remove_tray = tray.start(f"http://localhost:{PORT}/", httpd.shutdown, log.info)
+    remove_tray = tray.start(f"http://localhost:{PORT}/", quit_app, log.info)
     if not args.no_watch:
         threading.Thread(target=watch_and_restart, args=(httpd, remove_tray), daemon=True).start()
     log.info("serving on %s, build %s", PORT, build_line())
@@ -306,16 +335,34 @@ def launch(open_page: bool) -> int:
     return 1
 
 
+def mark_stopped() -> None:
+    """A deliberate stop: the watchdog leaves it alone until the next start."""
+    STOPPED.parent.mkdir(parents=True, exist_ok=True)
+    STOPPED.touch()
+
+
+def ensure() -> int:
+    return 0 if STOPPED.exists() or running() else launch(False)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="CapsuleMail web app")
-    for flag in ("--launch", "--no-browser", "--no-watch", "--stop", "--check"):
+    for flag in ("--launch", "--no-browser", "--no-watch", "--stop", "--check", "--ensure"):
         parser.add_argument(flag, action="store_true")
+    parser.add_argument("--autostart", choices=("on", "off"))
     args = parser.parse_args(argv)
+    if args.autostart:
+        autostart.enable() if args.autostart == "on" else autostart.disable()
+        print(f"autostart {args.autostart}")
+        return 0
+    if args.ensure:
+        return ensure()
     if args.check:
         ok = running()
         print("answering" if ok else "not running")
         return 0 if ok else 1
     if args.stop:
+        mark_stopped()
         return 0 if stop() else 1
     if args.launch:
         return launch(not args.no_browser)

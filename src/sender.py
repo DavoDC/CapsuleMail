@@ -50,6 +50,16 @@ def send_letter(filepath: str, config: dict) -> None:
     send_message(subject, body_md, config)
 
 
+def check_login(config: dict) -> None:
+    """Connect and sign in exactly as sending does, then leave. No message is sent."""
+    smtp_cfg = config["smtp"]
+    host = _SMTP_SETTINGS.get(smtp_cfg.get("provider", "outlook"), _SMTP_SETTINGS["outlook"])
+    with smtplib.SMTP(host["host"], host["port"], timeout=30) as server:
+        server.ehlo()
+        server.starttls(context=ssl.create_default_context())
+        server.login(smtp_cfg["email"], smtp_cfg["app_password"])
+
+
 def send_message(subject: str, body_md: str, config: dict) -> None:
     html_body = _md_to_html(body_md)
 

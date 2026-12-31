@@ -108,9 +108,14 @@ function render() {
   const sent = data.letters.filter((l) => l.sent);
   $("waiting").replaceChildren(...(waiting.length ? waiting.map(row) : [el("li", "empty", "No letters waiting.")]));
   $("sent").replaceChildren(...sent.map(row));
-  $("sent-section").hidden = !sent.length;
+  $("delivered").hidden = !sent.length;
+  const next = waiting.map((l) => l.send_date).sort()[0];
+  $("summary").textContent = waiting.length
+    ? `${waiting.length} sealed letter${waiting.length === 1 ? "" : "s"} on the way. The next arrives ${nice(next)}.`
+    : "Nothing sealed yet.";
+  renderHealth();
   const s = data.settings;
-  if (!$("settings").contains(document.activeElement)) {
+  if (!$("settings-form").contains(document.activeElement)) {
     $("provider").value = s.provider;
     $("email").value = s.email;
     $("recipient").value = s.recipient === s.email ? "" : s.recipient;
@@ -119,12 +124,71 @@ function render() {
   $("folder").textContent = `Letters are saved in ${s.letters_dir}`;
 }
 
+const day = (seconds) => nice(iso(new Date(seconds * 1000)));
+
+function renderHealth() {
+  const h = data.health;
+  const login = h.login;
+  const checks = [
+    [data.settings.has_password, "Password saved", "Enter your address and app password below"],
+    [login && login.ok, login && login.ok ? `Mail server accepted the password on ${day(login.at)}` : "Mail server accepts the password",
+      (login && login.error) || "Not checked yet"],
+    [h.tested, h.tested ? `Test email sent on ${day(h.tested)}` : "Test email sent", "Press Send test email and look in your inbox"],
+    [h.autostart, "Starts with Windows", "Run: python src/web.py --autostart on"],
+    [h.folder, "Letters folder found", "It is created when you seal your first letter"],
+  ];
+  $("health").replaceChildren(...checks.map(([ok, label, fix]) => {
+    const item = el("li", ok ? "" : "bad");
+    const words = el("div");
+    words.append(el("div", "", label));
+    if (!ok) words.append(el("div", "meta", fix));
+    item.append(el("span", "mark", ok ? "\u2713" : "!"), words);
+    return item;
+  }));
+  $("nav-setup").classList.toggle("warn", checks.some(([ok]) => !ok));
+}
+
 function status() {
-  if (!data.settings.ready) banner("Letters will not be delivered yet: fill in Email settings below.");
+  const login = data.health.login;
+  if (!data.settings.ready) banner("Letters will not be delivered yet: finish Setup.");
+  else if (login && !login.ok) banner(`Letters cannot be delivered. ${login.error}`);
   else banner(data.failure ? `Last delivery failed: ${data.failure}` : "");
 }
 
-const shown = (d) => JSON.stringify([d.letters, d.settings, d.failure]);
+const shown = (d) => JSON.stringify([d.letters, d.settings, d.health, d.failure]);
+
+const QUESTIONS = [
+  ["These are sealed for later. Open them now?", "Break the first seal"],
+  ["You wrote them to be surprised. Still want to look?", "Break the second seal"],
+  ["Last one. Reading now spoils them for good.", "Break the last seal"],
+];
+const TABS = ["write", "sent", "setup"];
+let broken = 0;
+
+function seals() {
+  const open = broken >= QUESTIONS.length;
+  $("lock").hidden = open;
+  $("letters").hidden = !open;
+  document.querySelectorAll(".seals span").forEach((seal, i) => seal.classList.toggle("broken", i < broken));
+  if (open) return;
+  [$("question").textContent, $("break").textContent] = QUESTIONS[broken];
+}
+
+function show(name) {
+  const tab = TABS.includes(name) ? name : "write";
+  if (tab !== "sent") broken = 0;
+  for (const id of TABS) {
+    $(`tab-${id}`).hidden = id !== tab;
+    $(`nav-${id}`).setAttribute("aria-selected", String(id === tab));
+  }
+  seals();
+  history.replaceState(null, "", `${location.pathname}${location.search}#${tab}`);
+}
+
+for (const id of TABS) $(`nav-${id}`).onclick = () => show(id);
+$("break").onclick = () => { broken += 1; seals(); };
+$("keep").onclick = () => show("write");
+addEventListener("hashchange", () => show(location.hash.slice(1)));
 
 async function refresh() {
   try {
@@ -184,6 +248,7 @@ $("settings-form").onsubmit = (event) => {
   event.preventDefault();
   act(event.submitter, saveSettings, "Saved");
 };
+$("check").onclick = () => act($("check"), () => post("/api/check", {}), "Checked. Nothing was sent.");
 $("test").onclick = () => {
   if (!$("settings-form").reportValidity()) return;
   act($("test"), async () => { await saveSettings(); await post("/api/test", {}); }, "Test email sent. Check your inbox.");
@@ -197,12 +262,14 @@ window.onerror = (message, source, line) => {
 
 window.__debug = {
   state: () => data,
-  openSettings: () => { $("settings").open = true; },
-  help: () => "state(), openSettings(); URL: ?fixture=full|empty|setup, #settings",
+  tab: show,
+  help: () => "state(), tab('write'|'sent'|'setup'); URL: ?fixture=full|empty|setup, #write|#sent|#setup",
 };
 
-if (location.hash === "#settings") $("settings").open = true;
-fetch("/api/build").then((r) => r.json()).then((b) => { $("build").textContent = `CapsuleMail ${b.line}`; });
+// Demo data only: #unsealed shows Sent with the seals already broken, for screenshots.
+if (fixture && location.hash === "#unsealed") { show("sent"); broken = QUESTIONS.length; seals(); }
+else show(location.hash.slice(1));
+fetch("/api/build").then((r) => r.json()).then((b) => { $("build").textContent = b.line; });
 refresh().then(() => {
   document.body.dataset.overflow = String(document.documentElement.scrollWidth > innerWidth);
   document.body.dataset.ready = "1";
